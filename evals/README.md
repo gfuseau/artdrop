@@ -11,7 +11,7 @@ pnpm run eval --skill ../old-checkout/skill      # another version of the skill,
 ```
 
 - Every case is a paid model run, so it is started by hand and is not in CI.
-- The agent has this machine's shell. `artdrop` and `gh` are replaced; the rest is real.
+- The agent has this machine's shell. `artdrop` and `gh` are replaced, and get no real token; the rest is real.
 - `✘` is a wrong result. `!` means the agent couldn't finish (not signed in, over a limit): it says nothing about the skill.
 - One run is one sample: models vary. Read the transcript in `evals/results/` and repeat a failed case before changing the skill for it.
 

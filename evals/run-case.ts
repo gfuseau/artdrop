@@ -1,9 +1,10 @@
 // Runs one case: a fresh fake GitHub, a folder with the skill under test and the
 // case's files, an agent given the request, and a verdict on what it published.
-// Nothing real is reachable through `artdrop`, whichever copy the agent finds.
+// `artdrop`, whichever copy the agent finds, reaches only the fake GitHub.
+// For Linux and macOS: it needs /bin/sh.
 
 import { spawn } from 'node:child_process';
-import { closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { addPublicSite, CLI, type World, world } from '../test/helpers.ts';
@@ -16,6 +17,7 @@ export interface RunOptions {
 	effort?: string;
 	transcript: string; // the file that gets all the harness prints
 	timeoutMs?: number;
+	stop?: AbortSignal; // ends the agent early
 }
 
 export interface Verdict {
@@ -48,7 +50,12 @@ export async function runCase(c: Case, harness: Harness, opts: RunOptions): Prom
 
 		const ask: Ask = { prompt: c.prompt, model: opts.model ?? harness.defaultModel, effort: opts.effort };
 		const { reply, error, costUsd } = await runAgent(harness, ask, folder, agentEnv(w, harness), opts);
-		const why = error ? [error] : c.check({ main: changesOf(w.fake, mainBase), public: changesOf(publicSite, publicBase), reply });
+		const why = error ? [error] : c.check({
+					main: changesOf(w.fake, mainBase),
+					public: changesOf(publicSite, publicBase),
+					reply,
+					localFile: (path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path)) : undefined),
+				});
 		return { result: error ? 'error' : why.length ? 'fail' : 'pass', why, reply, costUsd, seconds: Math.round((Date.now() - started) / 1000) };
 	} finally {
 		for (const cleanup of cleanups.reverse()) await cleanup();
@@ -62,14 +69,15 @@ function agentEnv(w: World, harness: Harness): Record<string, string | undefined
 	mkdirSync(bin);
 	const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 	const vars = Object.entries(w.env).map(([name, value]) => quote(`${name}=${value}`));
-	writeFileSync(join(bin, 'artdrop'), `#!/bin/sh\nexec env -i ${vars.join(' ')} ${quote(process.execPath)} ${quote(CLI)} "$@"\n`, { mode: 0o755 });
-	// This machine's own gh could write to a real repo.
+	writeFileSync(join(bin, 'artdrop'), `#!/bin/sh\nexec env -i ${vars.join(' ')} "ARTDROP_SITE=$ARTDROP_SITE" ${quote(process.execPath)} ${quote(CLI)} "$@"\n`, { mode: 0o755 });
+	// This machine's own gh could write to a real repo. Found by its path, it
+	// still has no token and no config.
 	writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "gh: not signed in" >&2\nexit 1\n', { mode: 0o755 });
 
-	const inherited = Object.entries(process.env).filter(([name]) => !harness.dropEnv?.test(name));
+	const inherited = Object.entries(process.env).filter(([name]) => !harness.dropEnv?.test(name) && !/^(GH_|GITHUB_|ARTDROP_)/.test(name));
 	// An `artdrop` found by its path still gets the fake's address and token.
 	const artdrop = Object.entries(w.env).filter(([name]) => name.startsWith('ARTDROP_'));
-	return { ...Object.fromEntries([...inherited, ...artdrop]), PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter) };
+	return { ...Object.fromEntries([...inherited, ...artdrop]), GH_CONFIG_DIR: join(w.dir, 'no-gh'), PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter) };
 }
 
 // runAgent: the harness's own process, its output kept in the transcript.
@@ -79,11 +87,35 @@ async function runAgent(harness: Harness, ask: Ask, cwd: string, env: Record<str
 	const errors = `${opts.transcript}.stderr`;
 	const [out, err] = [openSync(opts.transcript, 'w'), openSync(errors, 'w')];
 	let failure: string | undefined;
+	const timeout = AbortSignal.timeout(timeoutMs);
+	const stop = AbortSignal.any([timeout, ...(opts.stop ? [opts.stop] : [])]);
 	try {
 		failure = await new Promise((resolve) => {
-			const child = spawn(program, args, { cwd, env, stdio: ['ignore', out, err], timeout: timeoutMs });
+			// A process group of its own, so that what the agent started ends with it.
+			const child = spawn(program, args, { cwd, env, stdio: ['ignore', out, err], detached: true });
+			const kill = (signal: NodeJS.Signals) => {
+				try {
+					if (child.pid) process.kill(-child.pid, signal);
+				} catch {
+					// The whole group has already ended.
+				}
+			};
+			let insist: NodeJS.Timeout | undefined;
+			const end = () => {
+				kill('SIGTERM');
+				insist = setTimeout(kill, 3000, 'SIGKILL');
+			};
+			if (stop.aborted) end();
+			else stop.addEventListener('abort', end, { once: true });
 			child.on('error', (e) => resolve(`couldn't run ${program}: ${e.message}`));
-			child.on('exit', (code, signal) => resolve(signal ? `${program} was stopped (${signal}); the limit is ${timeoutMs / 1000} s` : code ? `${program} exited with ${code}` : undefined));
+			child.on('exit', (code, signal) => {
+				clearTimeout(insist);
+				stop.removeEventListener('abort', end);
+				kill('SIGKILL');
+				if (timeout.aborted) resolve(`${program} was stopped after ${timeoutMs / 1000} s`);
+				else if (stop.aborted) resolve(`${program} was stopped`);
+				else resolve(signal ? `${program} was ended by ${signal}` : code ? `${program} exited with ${code}` : undefined);
+			});
 		});
 	} finally {
 		closeSync(out);
@@ -99,5 +131,5 @@ async function runAgent(harness: Harness, ask: Ask, cwd: string, env: Record<str
 	}
 	if (!answer) failure ??= `${program} ended without an answer`;
 	const error = [failure, answer?.error ?? (failure && complaint)].filter(Boolean).join(': ');
-	return { reply: '', ...answer, error: error.split('\n')[0] || undefined };
+	return { reply: '', ...answer, error: error.trim().split('\n')[0] || undefined };
 }

@@ -44,7 +44,7 @@ if (opts.help) {
 	process.exit();
 }
 const harness = Object.hasOwn(harnesses, opts.harness) ? harnesses[opts.harness]! : stop(`no harness '${opts.harness}'\n${USAGE}`);
-const names = opts.case.split(',');
+const names = [...new Set(opts.case.split(','))];
 for (const name of names) if (!Object.hasOwn(cases, name)) stop(`no case '${name}'\n${USAGE}`);
 // Where the user is: pnpm runs scripts from the checkout's root.
 const skill = resolve(process.env.INIT_CWD ?? '.', opts.skill);
@@ -55,14 +55,15 @@ const results = join(root, 'evals', 'results', new Date().toISOString().replace(
 mkdirSync(results, { recursive: true });
 console.log(`${opts.harness}, ${model}${opts.effort ? `, ${opts.effort} effort` : ''}, skill in ${relative(root, skill) || '.'}\n`);
 
-// Ctrl-C reaches the agents too: they end, and each case cleans up after itself.
-process.on('SIGINT', () => {});
+// Stopping the eval ends the agents, and each case cleans up after itself.
+const stopped = new AbortController();
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => stopped.abort());
 
 const width = Math.max(...names.map((n) => n.length));
 const verdicts = Object.fromEntries(
 	await Promise.all(
 		names.map(async (name) => {
-			const v = await runCase(cases[name]!, harness, { skill, model, effort: opts.effort, transcript: join(results, `${name}.jsonl`) });
+			const v = await runCase(cases[name]!, harness, { skill, model, effort: opts.effort, transcript: join(results, `${name}.jsonl`), stop: stopped.signal });
 			console.log(`${{ pass: '✔', fail: '✘', error: '!' }[v.result]} ${name.padEnd(width)}  ${v.result}  ${v.seconds} s${v.why.map((w) => `\n    ${w}`).join('')}`);
 			return [name, v] as const;
 		}),

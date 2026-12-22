@@ -27,9 +27,19 @@ export interface Harness {
 	read(stdout: string): Answer | undefined;
 }
 
-// lastEvent: the last one of a stream of JSON lines that `is` picks.
-const lastEvent = (stdout: string, is: (e: any) => boolean): any =>
-	stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line)).findLast(is);
+// lastEvent: the last one of a stream of JSON lines that `is` picks. Other
+// lines, such as a notice of a new version, are skipped.
+function lastEvent(stdout: string, is: (e: any) => boolean): any {
+	return stdout.split('\n').filter((line) => line.startsWith('{')).map(parsed).findLast((e) => e && is(e));
+}
+
+function parsed(line: string): unknown {
+	try {
+		return JSON.parse(line);
+	} catch {
+		return undefined;
+	}
+}
 
 // Claude Code, headless. It signs in as `claude` does on this machine; its own
 // variables (ANTHROPIC_BASE_URL and the like) point it at another provider.
@@ -62,7 +72,7 @@ const claude: Harness = {
 		const end = lastEvent(stdout, (e) => e.type === 'result');
 		if (!end) return undefined;
 		const reply: string = end.result ?? '';
-		const error = end.is_error || end.subtype !== 'success' ? reply || end.subtype : undefined;
+		const error = end.is_error || end.subtype !== 'success' ? reply || end.subtype || 'unknown error' : undefined;
 		return { reply, error, costUsd: end.total_cost_usd };
 	},
 };
@@ -89,7 +99,7 @@ const agy: Harness = {
 	read(stdout) {
 		const end = lastEvent(stdout, (e) => e.event === 'result')?.result;
 		if (!end) return undefined;
-		return { reply: end.response ?? '', error: end.status === 'SUCCESS' ? undefined : end.error || end.status };
+		return { reply: end.response ?? '', error: end.status === 'SUCCESS' ? undefined : end.error || end.status || 'unknown error' };
 	},
 };
 
