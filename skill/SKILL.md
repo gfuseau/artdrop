@@ -20,7 +20,7 @@ Publish, update and delete only when the user asks: each one goes live for every
 | **Publish**, **Named** Link | `artdrop publish <file\|dir\|-> <name>` |
 | Update: replace everything at the same Link | `artdrop update <slug> <file\|dir>` |
 | **Get** a copy of the files, to edit | `artdrop get <slug> <dir>` |
-| **Delete**: the Link stops working | `artdrop delete <slug>` |
+| **Delete**: the Link stops working, the files stay in git history | `artdrop delete <slug>` |
 | Find | `artdrop list <words>` |
 | Check the Sites, their tokens and permissions | `artdrop status` |
 
@@ -29,7 +29,7 @@ Publish, update and delete only when the user asks: each one goes live for every
 ### What you publish
 
 - A single file, or stdin, becomes the Artifact's `index.html`. A folder needs a top-level `index.html`, and **every** file in it is published, hidden ones included: give it a folder that holds only the page and its Media.
-- A file named like a secret (`.env`, `.npmrc`, `credentials*`, private keys such as `id_rsa`, `*.pem`, `*.key`) is refused, because what is published stays in git history even after a delete. Take it out of the folder rather than renaming it. Only names are checked, so look for secrets inside the files yourself.
+- A file named like a secret (`.env`, `.npmrc`, `credentials*`, private keys such as `id_rsa`, `*.pem`, `*.key`) is refused, because what is published stays in git history even after a delete. Take it out of the folder rather than renaming it, and tell the user; if it holds no secret, ask how they want it published. Only names are checked, so look for secrets inside the files yourself.
 - Symlinks inside a folder are refused, and so is a file over the Site's size limit.
 - For a page you generate, stdin saves a temporary file. Quote the heredoc's delimiter, so the shell leaves `$` and backticks alone:
 
@@ -54,7 +54,7 @@ If someone changed the same Artifact while your `update` or `delete` ran, it fai
 
 ### Finding an Artifact
 
-`list <words>` shows the Artifacts whose slug and title contain every word, newest change first, as `slug · title · date`. It stops at 20; `--all` shows the rest. Finding none still exits 0.
+`list <words>` shows the Artifacts whose slug and title contain every word, newest change first, as `slug · title · date` (in UTC; `--json` gives the time too). It stops at 20; `--all` shows the rest. Finding none still exits 0.
 
 It prints slugs, not Links. Every Link of a Site is `https://<host>/<slug>/` with the same host: take the host from another Link of that Site, or from `linkBase` in `site.config.json` in its repository, which `artdrop status` names. Check that Link opens before you give it.
 
@@ -73,7 +73,7 @@ Read [media.md](media.md) too before adding photos, scans or PDF pages: private 
 ## Running and reporting
 
 - `publish`, `update` and `delete` wait until the change is live: usually minutes, but up to about 45 when deploys queue. Run them with a long timeout or in the background.
-- On success (exit 0) the last line on stdout is the Link: report it exactly as printed, and after `delete` as deleted. After `get` it is the folder on disk.
+- On success (exit 0) the last line on stdout is the Link: report it exactly as printed. After `delete`, say that Link no longer works. After `get` the last line is the folder on disk.
 - Lines on stderr starting `artdrop: warning:` are about the page, which was published anyway. Fix them with an `update`.
 - Exit 2: nothing was attempted (wrong arguments, or no such Site). Exit 1: it failed. Either way, relay the message, which says what happened and what to do.
 - **Not confirmed live**, or the command was cut off: the change may already be committed, so don't run it again (`publish` would make a second Artifact). For a message, follow its instructions and give the user the Link and the run's URL from it, as not confirmed. After a cut-off, look with `artdrop list <words>` first.
