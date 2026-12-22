@@ -6,17 +6,18 @@
 //   artdrop delete <slug>
 //   artdrop list [words...] [--all]
 //   artdrop status
+//   artdrop new-site <dir> <address>
 //   artdrop setup
 //   artdrop skill install
 // `artdrop`, `artdrop --help` and `artdrop <command> --help` print the help (help.ts).
-// Each but the last takes --site <name>: the Site it targets (config.ts, targetSite), or
+// Each but new-site and skill install takes --site <name>: the Site it targets (config.ts, targetSite), or
 // for setup the one it saves. None takes a token (refuseToken).
 // Parses arguments, reads the input files, calls the Publisher core and prints
 // the result. The contract agents rely on: on success the Link is the last
 // stdout line; warnings and failures go to stderr, prefixed `artdrop:`; the
 // exit code says how it ended (EXIT below).
 //
-// With --json (every command but setup and skill install), stdout is one JSON object instead, its
+// With --json (every command but new-site, setup and skill install), stdout is one JSON object instead, its
 // fields listed in README.md, and it holds the warnings. The exit codes are the
 // same. A command that fails prints no object, and stderr is as without --json;
 // only status, when a check fails, still prints its own.
@@ -31,6 +32,7 @@ import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
 import { commandHelp, type Described, HELP_OPTION, mainHelp, type Option, usageOf } from './help.ts';
 import { readInput, readStdin } from './input-files.ts';
+import { newSite } from './new-site.ts';
 import { setup, type SetupFlags } from './setup.ts';
 import { checkSkill, installSkill, linkForClaudeCode, skillJson, skillLine, skillNotice, type SkillReport } from './skill.ts';
 import { publicNotice, reportJson, reportLines, reportOn, type SiteReport } from './status.ts';
@@ -55,8 +57,8 @@ interface Command extends Described {
 
 // What a command that ran to its end gives; one that failed throws instead.
 interface Result {
-	// The lines for stdout. After a change the last is the Link; after get and
-	// skill install, a path.
+	// The lines for stdout. After a change the last is the Link; after get,
+	// new-site and skill install, a path.
 	lines: string[];
 	// The object for stdout instead of the lines, under --json.
 	json?: object;
@@ -186,6 +188,25 @@ const COMMANDS: Record<string, Command> = {
 			const reports: SiteReport[] = [];
 			for (const site of targetSites(flags.site as string | undefined)) reports.push(await reportOn(site));
 			return resultOf(reports, flags.json === true, await checkSkill());
+		},
+	},
+	'new-site': {
+		args: '<dir> <address>',
+		group: 'This machine',
+		about: 'write the files of a new Site, to put on GitHub',
+		details: [
+			'<dir>      the folder to put them in: a new or an empty one',
+			"<address>  the Site's address: <name>.<your-subdomain>.workers.dev, which is",
+			'           free, or a domain you have on Cloudflare',
+			'',
+			'It puts nothing online. The next steps are in the setup guide:',
+			'https://github.com/gfuseau/artdrop/blob/main/docs/setup.md',
+		],
+		minArgs: 2,
+		maxArgs: 2,
+		options: {},
+		async run([dir, address]) {
+			return { lines: [await newSite(dir!, address!)] };
 		},
 	},
 	setup: {
@@ -405,7 +426,7 @@ function printErr(message: string): void {
 	for (const line of message.split('\n')) process.stderr.write(`artdrop: ${line}\n`);
 }
 
-// An interrupted get removes what it already wrote (output.ts); an interrupted
+// An interrupted get or new-site removes what it already wrote (output.ts); an interrupted
 // change still gives its warnings.
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
 	process.on(signal, () => {

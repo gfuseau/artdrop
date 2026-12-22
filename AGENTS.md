@@ -16,8 +16,9 @@ All work in this repo goes through a PR, squash-merged. Review judgement calls: 
 | Test the agent skill on a real agent, after editing `skill/` (paid model runs; options and adding a harness: `evals/README.md`) | `pnpm run eval` |
 | Compile the npm package into `dist/` | `pnpm run build` |
 | Check the package as users get it (packed, installed, run from `node_modules`), on the pinned Node and on Node 22 | `pnpm run build && pnpm run smoke && mise exec node@22 -- pnpm run smoke` |
-| Install `artdrop` on a machine (npm, `npx`, or from this checkout) | `README.md`, Install |
-| Workflows, after editing `.github/workflows/` | `mise x actionlint@1.7.12 -- actionlint` |
+| Install `artdrop` on a machine (npm, `npx`, or from this checkout) | `docs/setup.md`, 1. Install; from a checkout: `README.md` |
+| Workflows, after editing `.github/workflows/` or the Starter kit's | `mise x actionlint@1.7.12 -- actionlint .github/workflows/*.yml site-kit/.github/workflows/*.yml` |
+| The Starter kit's `cf`, after changing its version in `site-kit/package.json` | `cd site-kit && npm install --package-lock-only`, then the package check above |
 
 - **Hand runs go through the sandbox.** `node src/cli.ts` and an installed `artdrop` use this machine's own Sites and tokens: a `publish` there is live.
 - **Don't split `pnpm test`** to make it faster: it already runs its files in parallel.

@@ -35,4 +35,5 @@ artdrop status                           # the Sites; other commands take --site
 
 ## Setting up
 
-With no Site or no valid token, ask the user to run `artdrop setup` in their own terminal: it hides the token, which stays out of the conversation. They need a Site repository and a fine-grained GitHub token for it (Contents: Read and write, Actions: Read-only). You can save a token from a file, or replace an old one: `artdrop setup --site <name> --repo <owner/repo> --token-stdin < <file>`.
+- **No Site yet**: follow the [setup guide](https://github.com/gfuseau/artdrop/blob/main/docs/setup.md), which says what to do and what to ask the user for. The installed package has a copy: `$(npm root -g)/artdrop/docs/setup.md`, or `pnpm root -g` for pnpm.
+- **No valid GitHub token**: ask the user to run `artdrop setup` in their own terminal: it hides the token, which stays out of the conversation. You can save one from a file: `artdrop setup --site <name> --repo <owner/repo> --token-stdin < <file>`.

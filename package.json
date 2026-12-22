@@ -16,6 +16,8 @@
 	},
 	"files": [
 		"dist",
+		"docs/setup.md",
+		"site-kit",
 		"skill"
 	],
 	"engines": {

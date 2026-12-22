@@ -10,7 +10,7 @@ The **Publisher** (`artdrop`) and each **Site** live in separate repos (ADR 0002
 
 What this project is for. A feature earns its place by serving one of these.
 
-- **Focused commands.** `publish`, `update`, `get`, `delete`, `list`, plus machine/agent onboarding (`setup`, `status`, `skill install`), and nothing beyond them.
+- **Focused commands.** `publish`, `update`, `get`, `delete`, `list`, plus machine/agent onboarding (`new-site`, `setup`, `status`, `skill install`), and nothing beyond them.
 - **Multi-Site, dead-simple auth.** Authenticate once; manage one or more named Sites (mixing private and public Site repos, each with its own domain/Worker) via a default Site and `--site <name>`.
 - **Reliable.** All or nothing: a change that fails leaves nothing half done. Done means live: a Link is reported only once it is served.
 - **Any agent can publish.** With a shell, through the `artdrop` CLI (`npx` / `npm install -g`); one Publisher core behind every front door.

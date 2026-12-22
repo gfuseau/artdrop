@@ -32,7 +32,7 @@ test('usage: an option before any command is named, points at the help and exits
 	assert.equal(r.stderr, "artdrop: unknown option: --all\nartdrop: see 'artdrop --help'\n");
 });
 
-const COMMAND_NAMES = ['publish', 'update', 'get', 'delete', 'list', 'status', 'setup', 'skill install'];
+const COMMAND_NAMES = ['publish', 'update', 'get', 'delete', 'list', 'status', 'new-site', 'setup', 'skill install'];
 
 test('help: artdrop alone, --help, -h and help print the same help, a line per command, and exit 0 with no Site and no token', async (t) => {
 	const w = await world(t);
@@ -159,7 +159,7 @@ test("unknown Artifact: the CLI points at 'artdrop list' and exits 1", async (t)
 	assert.match(r.stderr, /^artdrop: no Artifact 'nope': see 'artdrop list'$/m);
 });
 
-for (const command of ['publish', 'update', 'get', 'delete', 'list', 'status', 'setup', 'skill install', undefined]) {
+for (const command of [...COMMAND_NAMES, undefined]) {
 	test(`token: ${command ?? 'artdrop'} refuses a token as an option, exits 2 and never repeats it`, async (t) => {
 		const w = await world(t);
 		const options = [['--token', 'secret-value'], ['--token=secret-value'], ['--github-token=secret-value'], ['--token-stdin=secret-value'], ['--shared-token=secret-value']];
