@@ -1,12 +1,12 @@
-// `artdrop list [words…] [--all]`: one request to the fake GitHub, for
-// the Site's manifest: no commit, no deploy query.
+// `artdrop list [words…] [--all]`: two requests to the fake GitHub, for the
+// Site's manifest and its Site config: no commit, no deploy query.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MANIFEST_FILE, SITE } from './fake-github.ts';
-import { world, type World } from './helpers.ts';
+import { MANIFEST_FILE, SITE, SITE_CONFIG_FILE } from './fake-github.ts';
+import { linkFor, world, type World } from './helpers.ts';
 
 // seedMany: n Artifacts zz001.. (newest last), one day apart.
 function seedMany(w: World, n: number): void {
@@ -27,12 +27,12 @@ async function publishPage(w: World, name: string, html: string): Promise<void> 
 
 const lines = (stdout: string) => stdout.split('\n').filter((l) => l !== '');
 
-test('list: one line per Artifact: slug · title · last updated', async (t) => {
+test('list: one line per Artifact: slug · title · last updated · Link', async (t) => {
 	const w = await world(t);
 	w.fake.seedArtifact('abc23456', '<title>Quarterly report</title>', { date: '2026-03-04T10:00:00Z' });
 	const r = await w.run(['list']);
 	assert.equal(r.code, 0, r.stderr);
-	assert.deepEqual(lines(r.stdout), ['abc23456 · Quarterly report · 2026-03-04']);
+	assert.deepEqual(lines(r.stdout), ['abc23456 · Quarterly report · 2026-03-04 · https://a.example/abc23456/']);
 });
 
 test('list: newest first, and an update moves an Artifact to the top', async (t) => {
@@ -44,7 +44,7 @@ test('list: newest first, and an update moves an Artifact to the top', async (t)
 	assert.deepEqual(lines(r.stdout).map((l) => l.slice(0, 8)), ['ccccccc2', 'bbbbbbb2', 'aaaaaaa2']);
 	w.fake.changeArtifact('update', 'aaaaaaa2', { 'index.html': '<title>First, revised</title>' }, { date: '2026-04-01T10:00:00Z' });
 	r = await w.run(['list']);
-	assert.equal(lines(r.stdout)[0], 'aaaaaaa2 · First, revised · 2026-04-01');
+	assert.equal(lines(r.stdout)[0], `aaaaaaa2 · First, revised · 2026-04-01 · ${linkFor('aaaaaaa2')}`);
 	assert.equal(lines(r.stdout)[1]?.slice(0, 8), 'ccccccc2');
 });
 
@@ -156,7 +156,7 @@ test('list: an unknown option is refused with the usage, asking GitHub nothing',
 	assert.deepEqual(w.fake.requests, []);
 });
 
-test('list: exactly one request to GitHub (the manifest), no page downloaded, no commit and no deploy query', async (t) => {
+test('list: two requests to GitHub (the manifest and the Site config), no page downloaded, no commit and no deploy query', async (t) => {
 	const w = await world(t);
 	w.fake.seedArtifact('aaaaaaa2', '<title>Real</title>');
 	const head = w.fake.head();
@@ -164,7 +164,7 @@ test('list: exactly one request to GitHub (the manifest), no page downloaded, no
 	w.fake.requests.length = 0;
 	const r = await w.run(['list']);
 	assert.equal(r.code, 0, r.stderr);
-	assert.deepEqual(w.fake.requests.map((q) => `${q.method} ${q.path} ${q.status}`), [`GET /repos/${w.fake.owner}/${w.fake.repo}/contents/${MANIFEST_FILE} 200`]);
+	assert.deepEqual(w.fake.requests.map((q) => `${q.method} ${q.path} ${q.status}`), [MANIFEST_FILE, SITE_CONFIG_FILE].map((file) => `GET /repos/${w.fake.owner}/${w.fake.repo}/contents/${file} 200`));
 	assert.equal(w.fake.head(), head);
 	assert.equal(w.fake.runs.length, runs);
 });
@@ -193,7 +193,7 @@ test('list: an Artifact keeps its date after more than 100 later commits', async
 	const r = await w.run(['list']);
 	assert.equal(r.code, 0, r.stderr);
 	assert.match(lines(r.stdout)[0]!, /^newest · Newest · /);
-	assert.deepEqual(lines(r.stdout).slice(1), ['older · Older · 2025-03-04', 'oldest · Oldest · 2025-01-02']);
+	assert.deepEqual(lines(r.stdout).slice(1), [`older · Older · 2025-03-04 · ${linkFor('older')}`, `oldest · Oldest · 2025-01-02 · ${linkFor('oldest')}`]);
 });
 
 test('list: a brand-new Site, with no manifest yet, has no Artifacts', async (t) => {

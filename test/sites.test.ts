@@ -30,7 +30,8 @@ for (const [name, args] of COMMANDS) {
 		assert.equal(w.fake.head(), before);
 		assert.deepEqual(w.fake.requestsTo(w.fake), []);
 		assert.ok(w.fake.requests.length > 0);
-		if (name !== 'list' && name !== 'get') assert.ok(r.lastLine.startsWith(`${PUBLIC_LINK_BASE}/`), r.lastLine);
+		if (name === 'list') assert.ok(r.lastLine.endsWith(` · ${PUBLIC_LINK_BASE}/poster/`), r.lastLine);
+		else if (name !== 'get') assert.ok(r.lastLine.startsWith(`${PUBLIC_LINK_BASE}/`), r.lastLine);
 	});
 
 	test(`${name}: an unknown Site is named, exits 2, points at artdrop setup and asks GitHub nothing`, async (t) => {

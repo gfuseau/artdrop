@@ -131,8 +131,8 @@ test('list --json: a row per Artifact, newest first, with its full date', async 
 		site: 'main',
 		total: 2,
 		rows: [
-			{ slug: 'poster', title: '(untitled)', updated: '2026-03-04T11:30:00Z' },
-			{ slug: 'abc23456', title: 'Quarterly "report" · café', updated: '2026-03-04T10:00:00Z' },
+			{ slug: 'poster', title: '(untitled)', updated: '2026-03-04T11:30:00Z', link: 'https://a.example/poster/' },
+			{ slug: 'abc23456', title: 'Quarterly "report" · café', updated: '2026-03-04T10:00:00Z', link: 'https://a.example/abc23456/' },
 		],
 	});
 });

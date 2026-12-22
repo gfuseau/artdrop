@@ -68,7 +68,7 @@ test('package: publish makes an Artifact live, list finds it and status passes e
 
 	const list = await w.run(['list', 'folder']);
 	assert.equal(list.code, 0, list.stderr);
-	assert.match(list.stdout, new RegExp(`^${slug} · Folder page · \\d{4}-\\d\\d-\\d\\d\\n$`));
+	assert.match(list.stdout, new RegExp(`^${slug} · Folder page · \\d{4}-\\d\\d-\\d\\d · ${linkFor(slug)}\\n$`));
 
 	const status = await w.run(['status']);
 	assert.equal(status.code, 0, status.stdout + status.stderr);

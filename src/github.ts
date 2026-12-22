@@ -61,8 +61,8 @@ export class GitHub implements Repo {
 		return (await this.json<{ object: { sha: string } }>('GET', `git/ref/${this.ref}`)).object.sha;
 	}
 
-	async readSiteConfig(commit: string): Promise<SiteConfig> {
-		const text = await this.rootFile(SITE_CONFIG_PATH, commit);
+	async readSiteConfig(commit?: string): Promise<SiteConfig> {
+		const text = await this.rootFile(SITE_CONFIG_PATH, commit ?? this.opts.branch);
 		if (text === undefined) throw new Failure('site-config', `no ${SITE_CONFIG_PATH} at the root of ${this.where()}`);
 		return parseSiteConfig(text);
 	}

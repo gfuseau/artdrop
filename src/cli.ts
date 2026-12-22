@@ -132,7 +132,7 @@ const COMMANDS: Record<string, Command> = {
 			const { rows, total } = await listArtifacts(repo, words, flags.all === true);
 			const json = { site, total, rows };
 			if (total === 0) return { lines: [words.length > 0 ? 'no Artifacts match' : 'no Artifacts yet'], json };
-			const lines = rows.map((r) => `${r.slug} · ${r.title} · ${new Date(r.updated).toISOString().slice(0, 10)}`);
+			const lines = rows.map((r) => `${r.slug} · ${r.title} · ${new Date(r.updated).toISOString().slice(0, 10)} · ${r.link}`);
 			if (total > rows.length) lines.push(`showing ${rows.length} of ${total}`);
 			return { lines, json };
 		},
