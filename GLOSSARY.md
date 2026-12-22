@@ -5,6 +5,9 @@
 **Site**: A deployed collection of **Artifacts** under one domain, along with its own pages and config. One **Publisher** can target multiple Sites.
 _Avoid_: content
 
+**Starter kit**: The files a new **Site** begins with. They come with the **Publisher**, and once copied they belong to the Site: later versions of the kit never reach it.
+_Avoid_: template
+
 **Publisher**: What writes **Artifacts** into a **Site**: a CLI now (`artdrop`), an MCP server later.
 _Avoid_: tool
 

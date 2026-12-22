@@ -1,0 +1,44 @@
+# Puts the Site online after every push to main, artdrop's included. artdrop
+# finds this file by its name, deployWorkflow in site.config.json.
+name: Site
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time, never cut short.
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Cloudflare's CLI
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no cf deploy site
+
+      # A new address can take a few minutes to start answering.
+      - name: Check that the address answers, and keeps search engines out
+        run: |
+          address=$(node -p 'require("./site.config.json").linkBase')
+          for _ in $(seq 60); do
+            robots=$(curl -sf -m 10 -o /dev/null -w '%header{x-robots-tag}' "$address/") && [[ $robots == *noindex* ]] && exit 0
+            sleep 5
+          done
+          echo "::error::$address doesn't answer as this Site. Is linkBase in site.config.json the right address?"
+          exit 1

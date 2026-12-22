@@ -1,6 +1,6 @@
 # Setting up a publishing machine
 
-What a machine needs before an agent can publish Artifacts with the Publisher (ADR 0001). The Publisher talks to GitHub's API with a token; it needs no clone of the Site repo.
+What a machine needs before an agent can publish Artifacts with the Publisher (ADR 0001), once there is a Site: the Quick start in `README.md` makes one, and is the short way through all of this. The Publisher talks to GitHub's API with a token; it needs no clone of the Site repo.
 
 ## 1. Install artdrop
 
@@ -15,6 +15,8 @@ npm install -g artdrop     # or: pnpm add -g artdrop
 To install a version that isn't on npm, from a checkout, see Installing from a checkout in `README.md`.
 
 ## 2. Create the token
+
+Optional on your own machine: where `gh` is signed in, artdrop can use its sign-in. That one reaches every repository you have, so on a server or a shared machine create a token for the Site alone.
 
 On GitHub: Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
 
@@ -43,7 +45,7 @@ artdrop setup --site main --repo your-name/your-site --token-stdin < token.txt
 - `--shared-token`: use one token for every Site instead of one per Site. This Site's own stored token is removed.
 - Without `--token-stdin`, it keeps the token already found on the machine, `gh`'s included, and fails if there is none.
 
-Which Site a command targets is `targetSite` in `src/config.ts`, and which token it uses is `foundToken` there; `artdrop status` shows both for every Site. `setup` itself ignores `ARTDROP_SITE`. Don't rely on `gh`'s own token, the last one looked for: it is broader than this one.
+Which Site a command targets is `targetSite` in `src/config.ts`, and which token it uses is `foundToken` there; `artdrop status` shows both for every Site. `setup` itself ignores `ARTDROP_SITE`. `gh`'s own token is the last one looked for.
 
 The Sites (`config.json`) and the stored tokens live in one folder: `~/.config/artdrop` by default on Linux (`configFolder` in `src/config.ts` says where elsewhere). Tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, readable by you only; one that other users can read is refused.
 

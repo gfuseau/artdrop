@@ -1,0 +1,6 @@
+{
+	"linkBase": "https://pages.example.com",
+	"artifactFolder": "site",
+	"maxFileMiB": 25,
+	"deployWorkflow": "site.yml"
+}

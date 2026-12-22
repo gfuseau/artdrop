@@ -16,6 +16,7 @@
 	},
 	"files": [
 		"dist",
+		"site-kit",
 		"skill"
 	],
 	"engines": {

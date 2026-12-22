@@ -15,6 +15,10 @@ import { linkFor, publishedSlug, runProcess, type World, world } from './helpers
 
 const ROOT = join(import.meta.dirname, '..');
 const SKILL_FILES = ['SKILL.md', 'authoring.md', 'media.md'];
+const KIT_FILES = [
+	'.github/workflows/site.yml', 'README.md', 'cloudflare.config.ts', 'package-lock.json', 'package.json',
+	'site.config.json', 'site/404.html', 'site/_headers', 'site/index.html', 'site/robots.txt',
+];
 
 const scratch = mkdtempSync(join(tmpdir(), 'artdrop-smoke-'));
 const prefix = join(scratch, 'prefix');
@@ -53,9 +57,9 @@ function freshMachine(w: World): Record<string, string> {
 	};
 }
 
-test('package: it holds the one compiled file and the skill, beside what npm always adds', () => {
+test('package: it holds the one compiled file, the skill and the starter kit, beside what npm always adds', () => {
 	const files = readdirSync(installed, { recursive: true, encoding: 'utf8' }).filter((f) => !f.startsWith('node_modules') && statSync(join(installed, f)).isFile());
-	assert.deepEqual(files.sort(), ['LICENSE', 'README.md', 'dist/cli.js', 'package.json', ...SKILL_FILES.map((f) => `skill/${f}`)].sort());
+	assert.deepEqual(files.sort(), ['LICENSE', 'README.md', 'dist/cli.js', 'package.json', ...SKILL_FILES.map((f) => `skill/${f}`), ...KIT_FILES.map((f) => `site-kit/${f}`)].sort());
 });
 
 test('package: publish makes an Artifact live, list finds it and status passes every check', async (t) => {
@@ -84,6 +88,26 @@ test('package: skill install copies the skill the package holds', async (t) => {
 	assert.deepEqual(readdirSync(folder).sort(), SKILL_FILES);
 	for (const f of SKILL_FILES) assert.equal(readFileSync(join(folder, f), 'utf8'), readFileSync(join(ROOT, 'skill', f), 'utf8'));
 });
+
+// The kit's own workflow steps up to the deploy, with --dry-run: what Cloudflare's
+// CLI makes of the kit, for both kinds of address. It needs no account.
+for (const { address, worker } of [
+	{ address: 'pages.your-name.workers.dev', worker: { name: 'pages', workersDev: true, domains: undefined } },
+	{ address: 'pages.example.com', worker: { name: 'pages-example-com', workersDev: false, domains: ['pages.example.com'] } },
+]) {
+	test(`package: what new-site writes for ${address} is a Site Cloudflare's CLI can deploy there`, async (t) => {
+		const w = await installedWorld(t);
+		const r = await w.run(['new-site', 'pages', address]);
+		assert.equal(r.code, 0, r.stderr);
+		const npm = (...args: string[]) => execFileSync('npm', args, { cwd: r.lastLine, env: { PATH: process.env.PATH, HOME: w.home, CI: 'true' }, encoding: 'utf8' });
+		npm('ci', '--ignore-scripts', '--no-audit', '--no-fund');
+		npm('exec', '--no', '--', 'cf', 'deploy', 'site', '--dry-run');
+		const out = join(r.lastLine, '.cloudflare', 'output', 'v1', 'workers', 'default');
+		const { name, workersDev, domains } = JSON.parse(readFileSync(join(out, 'worker.config.json'), 'utf8'));
+		assert.deepEqual({ name, workersDev, domains }, worker);
+		assert.deepEqual(readdirSync(join(out, 'assets')).sort(), ['404.html', '_headers', 'index.html', 'robots.txt']);
+	});
+}
 
 // ctrlCAt: runs the installed binary in a pseudo-terminal (that of `script`) and
 // presses Ctrl-C once `question` is on screen.

@@ -32,7 +32,7 @@ test('usage: an option before any command is named, points at the help and exits
 	assert.equal(r.stderr, "artdrop: unknown option: --all\nartdrop: see 'artdrop --help'\n");
 });
 
-const COMMAND_NAMES = ['publish', 'update', 'get', 'delete', 'list', 'status', 'setup', 'skill install'];
+const COMMAND_NAMES = ['publish', 'update', 'get', 'delete', 'list', 'status', 'new-site', 'setup', 'skill install'];
 
 test('help: artdrop alone, --help, -h and help print the same help, a line per command, and exit 0 with no Site and no token', async (t) => {
 	const w = await world(t);
