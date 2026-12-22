@@ -28,13 +28,21 @@ const SENSITIVE_NAMES = [
 	/\.(pem|key|p12|pfx)$/i,
 ];
 
-// checkNames: refuses the first file named like a secret, naming it: once
-// committed it stays in the Site's git history, even after a Delete. Its origin
+// refuseSensitiveName: refuses a path whose file is named like a secret: once
+// committed it stays in the Site's git history, even after a Delete. `shown`
+// is what the message calls it.
+export function refuseSensitiveName(path: string, shown = path): void {
+	if (!SENSITIVE_NAMES.some((re) => re.test(basename(path)))) return;
+	throw new Failure('refused', `refusing ${shown}: a file with this name usually holds a secret, and would stay in the Site's git history`);
+}
+
+// checkNames: refuses the first file named like a secret, naming it. Its origin
 // counts too: a single file is published as index.html whatever its name was.
 export function checkNames(files: readonly InputFile[]): void {
-	const sensitive = (path: string): boolean => SENSITIVE_NAMES.some((re) => re.test(basename(path)));
-	const bad = files.find((f) => sensitive(f.path) || (f.origin !== undefined && sensitive(f.origin)));
-	if (bad) throw new Failure('refused', `refusing ${bad.origin ?? bad.path}: a file with this name usually holds a secret, and would stay in the Site's git history`);
+	for (const { path, origin = path } of files) {
+		refuseSensitiveName(path, origin);
+		refuseSensitiveName(origin);
+	}
 }
 
 // checkSizes: refuses the first file over the Site's per-file limit (a file

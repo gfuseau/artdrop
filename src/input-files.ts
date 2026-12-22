@@ -4,11 +4,11 @@
 // limit) are the core's (core/input.ts); the ones only the disk can tell (what
 // is a file, a folder, a symlink) are here. The input is never changed.
 
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { Failure } from './core/failures.ts';
-import { INDEX, requireIndex } from './core/input.ts';
+import { INDEX, refuseSensitiveName, requireIndex } from './core/input.ts';
 import type { InputFile } from './core/repo.ts';
 
 // readInput: the files of `path` (relative to the current directory), each with
@@ -16,11 +16,15 @@ import type { InputFile } from './core/repo.ts';
 // messages. Refuses a path that is neither a file nor a folder, a folder
 // without a top-level index.html, and any symlink inside a folder (it would be
 // published as its target, past the size check). A symlink given as the input
-// itself is followed.
+// itself is followed, unless the file it leads to is named like a secret.
 export async function readInput(path: string): Promise<InputFile[]> {
 	const abs = resolve(path);
 	const st = await stat(abs).catch(() => undefined);
-	if (st?.isFile()) return [{ path: INDEX, content: await readFile(abs), origin: path }];
+	if (st?.isFile()) {
+		const real = await realpath(abs);
+		if (basename(real) !== basename(abs)) refuseSensitiveName(real, `${path}, a symlink to ${real}`);
+		return [{ path: INDEX, content: await readFile(real), origin: path }];
+	}
 	if (!st?.isDirectory()) throw new Failure('refused', `not a file or folder: ${path}`);
 	const files: InputFile[] = [];
 	const walk = async (rel: string): Promise<void> => {

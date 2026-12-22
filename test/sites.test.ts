@@ -71,6 +71,27 @@ for (const [name, args] of COMMANDS) {
 	});
 }
 
+// What stops a command before it looks at its input.
+const NO_TARGET: [what: string, args: string[], env: (w: World) => Record<string, string>, says: RegExp][] = [
+	['no Site configured', [], (w) => ({ XDG_CONFIG_HOME: join(w.dir, 'empty-config') }), /^artdrop: no Site configured/],
+	['an unknown Site', ['--site', 'nope'], () => ({}), /^artdrop: unknown Site 'nope'/],
+	['a malformed ARTDROP_POLL_SECS', [], () => ({ ARTDROP_POLL_SECS: 'soon' }), /^artdrop: ARTDROP_POLL_SECS must be/],
+	['a malformed ARTDROP_TEST_KEYRING', [], () => ({ ARTDROP_TEST_KEYRING: 'maybe' }), /^artdrop: ARTDROP_TEST_KEYRING must be/],
+];
+for (const [what, args, env, says] of NO_TARGET) {
+	test(`publish and update: with ${what}, a bad input changes nothing: that comes first and exits 2`, async (t) => {
+		const w = await world(t);
+		// The first reads an empty stdin, which is refused too.
+		for (const command of [['publish', '-'], ['publish', 'missing.html'], ['update', 'poster', 'missing.html']]) {
+			const r = await w.run([...command, ...args], { env: env(w) });
+			assert.equal(r.code, 2, r.stderr);
+			assert.equal(r.stdout, '');
+			assert.match(r.stderr, says);
+		}
+		assert.deepEqual(w.fake.requests, []);
+	});
+}
+
 test('sites: without --site or ARTDROP_SITE, a command targets the default Site', async (t) => {
 	const w = await world(t);
 	const repo = addPublicSite(w);

@@ -24,6 +24,18 @@ test('usage: an unknown command is named, with the usage, and exits 2', async (t
 	assert.deepEqual(w.fake.requests, []);
 });
 
+// Names every JavaScript object answers to.
+for (const name of ['constructor', 'toString', '__proto__']) {
+	test(`usage: '${name}' is an unknown command like any other, and exits 2`, async (t) => {
+		const w = await world(t);
+		const r = await w.run([name]);
+		assert.equal(r.code, 2);
+		assert.equal(r.stdout, '');
+		assert.ok(r.stderr.startsWith(`artdrop: unknown command: ${name}\nartdrop: usage: artdrop `), r.stderr);
+		assert.deepEqual(w.fake.requests, []);
+	});
+}
+
 // The names are written out, not read from ENV, so a changed name fails here.
 for (const [name, value, message] of [
 	['ARTDROP_POLL_SECS', 'soon', "must be a number >= 0, not 'soon'"],

@@ -5,10 +5,10 @@
 // publish succeeds only with the right one.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ENV, saveSites } from '../src/config.ts';
+import { configFolder, ENV, saveSites } from '../src/config.ts';
 import type { FakeRepo } from './fake-github.ts';
 import { linkFor, publishedSlug, siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
 
@@ -130,6 +130,16 @@ test('token: with no token anywhere, publish fails saying where to put one, and 
 	assert.deepEqual(w.fake.requests, []);
 });
 
+test('token: an input that is refused fails before gh is run', async (t) => {
+	const w = await world(t);
+	const ran = join(w.dir, 'gh-ran');
+	const env = { ...NO_ENV_TOKEN, ...fakeGh(w, `$(: > '${ran}')`) };
+	for (const args of [['publish', 'missing.html'], ['update', 'poster', 'missing.html'], ['publish', '-']]) {
+		assert.equal((await w.run(args, { env })).code, 1);
+		assert.ok(!existsSync(ran));
+	}
+});
+
 test('token: one that no request could carry is refused by naming its place, never its value', async (t) => {
 	const w = await world(t);
 	const file = writeTokenFile(w, 'shared', 'secret-one\nsecret-two\n');
@@ -138,6 +148,37 @@ test('token: one that no request could carry is refused by naming its place, nev
 	assert.ok(r.stderr.includes(file), r.stderr);
 	assert.doesNotMatch(r.stdout + r.stderr, /secret-/);
 	assert.deepEqual(w.fake.requests, []);
+});
+
+// brokenKeyring: an OS keyring that is there, but whose entries can't be read.
+function brokenKeyring(w: World): Record<string, string> {
+	const env = withKeyring(w, {});
+	writeFileSync(join(w.dir, 'keyring.json'), 'secret-value, not JSON');
+	return env;
+}
+
+test('token: a keyring entry that is there but unusable is named, and no other token is used in its place', async (t) => {
+	const w = await world(t);
+	writeTokenFile(w, 'site-main', w.fake.token);
+	writeTokenFile(w, 'shared', w.fake.token);
+	const r = await w.run(['publish', w.makeHtml()], { env: { ...NO_ENV_TOKEN, ...brokenKeyring(w), ...fakeGh(w, w.fake.token) } });
+	assert.equal(r.code, 1);
+	assert.equal(r.stdout, '');
+	assert.match(r.stderr, /^artdrop: .*the OS keyring \(artdrop, site:main\)/);
+	assert.doesNotMatch(r.stderr, /secret-/);
+	assert.deepEqual(w.fake.requests, []);
+});
+
+test('token: one that the keyring fails to store is not left in a file instead, and setup says which entry failed', async (t) => {
+	const w = await world(t);
+	const env = { ...NO_ENV_TOKEN, ...brokenKeyring(w) };
+	const r = await w.run(['setup', '--site', 'main', '--repo', 'your-name/your-site', '--token-stdin'], { env, stdin: w.fake.token });
+	assert.equal(r.code, 1);
+	assert.equal(r.stdout, '');
+	assert.match(r.stderr, /^artdrop: .*the OS keyring \(artdrop, site:main\)/);
+	assert.ok(!r.stderr.includes(w.fake.token));
+	assert.ok(!existsSync(join(configFolder(w.env), 'credentials')));
+	assert.equal(readFileSync(join(w.dir, 'keyring.json'), 'utf8'), 'secret-value, not JSON');
 });
 
 test('config: a malformed ARTDROP_TEST_KEYRING is named, exits 2 and asks GitHub nothing', async (t) => {

@@ -163,9 +163,10 @@ export interface PublisherConfig extends SiteTarget {
 	getFault?: GetFault;
 }
 
-
 // loadConfig: the config for one command; `site` is the Site it names, if any.
 export function loadConfig(site?: string, env: Env = process.env): PublisherConfig {
+	// Only checked here, so a malformed one stops a command before it does anything.
+	testKeyring(env[ENV.testKeyring]);
 	return {
 		...targetSite(site, env),
 		apiUrl: (env[ENV.apiUrl] || GITHUB_API_URL).replace(/\/+$/, ''),

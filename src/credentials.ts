@@ -43,28 +43,34 @@ export function credentialStore({ folder, testKeyring }: CredentialOptions): Cre
 	const inKeyring = (owner: Owner) => `the OS keyring (${SERVICE}, ${account(owner)})`;
 	const inFile = (owner: Owner) => `the file ${pathOf(owner)}`;
 
-	// withKeyring: what `use` answers, or undefined when this machine has no
-	// usable OS keyring. A locked one is a failure instead: passing over the
-	// token in it would use a less specific one unasked.
-	async function withKeyring<T>(use: (keyring: Keyring) => Promise<T>): Promise<{ answer: T } | undefined> {
+	// withKeyring: what `use` answers for the owner's entry, or undefined when
+	// this machine has no usable OS keyring. Any other problem is a failure (the
+	// keyring is locked, the entry is damaged): passing over the entry would use a
+	// less specific token unasked, or leave one behind.
+	async function withKeyring<T>(owner: Owner, use: (keyring: Keyring) => Promise<T>): Promise<{ answer: T } | undefined> {
 		if (testKeyring === 'unavailable') return undefined;
+		const keyring = testKeyring ? fileKeyring(testKeyring.file) : await osKeyring();
+		if (!keyring) return undefined;
 		try {
-			return { answer: await use(testKeyring ? fileKeyring(testKeyring.file) : await osKeyring()) };
+			return { answer: await use(keyring) };
 		} catch (e) {
-			if ((e as { code?: string }).code === 'NoStorageAccess') throw new Failure('auth', `the OS keyring is locked or refused access (${(e as Error).message}): unlock it and try again`);
-			return undefined;
+			const { code = 'unknown error' } = e as { code?: string };
+			if (NO_KEYRING.has(code)) return undefined;
+			if (code === 'NoStorageAccess') throw new Failure('auth', `${inKeyring(owner)} is locked or refused access: unlock it and try again`);
+			// The code alone: the error's own message could quote what is stored.
+			throw new Failure('auth', `can't use the entry in ${inKeyring(owner)}: ${code}`);
 		}
 	}
 
 	return {
 		async read(owner) {
-			const stored = (await withKeyring((k) => k.get(account(owner))))?.answer?.trim();
+			const stored = (await withKeyring(owner, (k) => k.get(account(owner))))?.answer?.trim();
 			if (stored) return { token: stored, source: inKeyring(owner) };
 			const token = (await readTokenFile(pathOf(owner)))?.trim();
 			return token ? { token, source: inFile(owner) } : undefined;
 		},
 		async write(owner, token) {
-			if (await withKeyring((k) => k.set(account(owner), token))) {
+			if (await withKeyring(owner, (k) => k.set(account(owner), token))) {
 				// No copy stays on disk from when there was no keyring.
 				await rm(pathOf(owner), { force: true });
 				return inKeyring(owner);
@@ -73,7 +79,7 @@ export function credentialStore({ folder, testKeyring }: CredentialOptions): Cre
 			return inFile(owner);
 		},
 		async remove(owner) {
-			await withKeyring((k) => k.delete(account(owner)));
+			await withKeyring(owner, (k) => k.delete(account(owner)));
 			await rm(pathOf(owner), { force: true });
 		},
 	};
@@ -81,18 +87,24 @@ export function credentialStore({ folder, testKeyring }: CredentialOptions): Cre
 
 // --- Keyrings ----------------------------------------------------------------------
 
+// The error codes of @napi-rs/keyring (its README lists them) that say there is
+// no keyring to use, such as no Secret Service on a headless server.
+const NO_KEYRING: ReadonlySet<string> = new Set(['PlatformFailure', 'NoDefaultStore', 'NotSupportedByStore']);
+
 interface Keyring {
 	get(account: string): Promise<string | null | undefined>;
 	set(account: string, token: string): Promise<void>;
 	delete(account: string): Promise<void>;
 }
 
-// osKeyring: the OS's own. It throws where there is none; so does loading the
-// package where it has no native binary. On Linux only the desktop's Secret
-// Service counts: the package's default falls back to the kernel keyring,
-// which is lost at reboot.
-async function osKeyring(): Promise<Keyring> {
-	const { AsyncEntry } = await import('@napi-rs/keyring');
+// osKeyring: the OS's own; undefined where the package can't be loaded (it has
+// no native binary for this machine). Where there is no keyring, using it throws
+// one of NO_KEYRING. On Linux only the desktop's Secret Service counts: the
+// package's default falls back to the kernel keyring, which is lost at reboot.
+async function osKeyring(): Promise<Keyring | undefined> {
+	const library = await import('@napi-rs/keyring').catch(() => undefined);
+	if (!library) return undefined;
+	const { AsyncEntry } = library;
 	const entry = (name: string) => new AsyncEntry(SERVICE, name, { linux: { store: 'secret-service' } });
 	return {
 		get: (name) => entry(name).getPassword(),

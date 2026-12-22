@@ -21,7 +21,7 @@
 // only status, when a check fails, still prints its own.
 
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-import { ENV, foundToken, loadConfig, targetSites } from './config.ts';
+import { ENV, foundToken, loadConfig, type PublisherConfig, targetSites } from './config.ts';
 import { DeployUnconfirmed, Failure, NoSuchArtifact, type Unconfirmed } from './core/failures.ts';
 import { listArtifacts } from './core/list.ts';
 import { slugSource } from './core/names.ts';
@@ -78,8 +78,9 @@ const COMMANDS: Record<string, Command> = {
 		maxArgs: 2,
 		options: OPTIONS,
 		async run([input, name], flags) {
+			const config = configOf(flags);
 			const files = input === '-' ? await readStdin() : await readInput(input!);
-			const { site, ...ctx } = await context(flags);
+			const { site, ...ctx } = await context(flags, config);
 			const { slug, link } = await publish(ctx, files, name);
 			return { lines: [link], json: { site, slug, link, warnings: heldWarnings } };
 		},
@@ -90,8 +91,9 @@ const COMMANDS: Record<string, Command> = {
 		maxArgs: 2,
 		options: OPTIONS,
 		async run([slug, input], flags) {
+			const config = configOf(flags);
 			const files = await readInput(input!);
-			const { site, ...ctx } = await context(flags);
+			const { site, ...ctx } = await context(flags, config);
 			const { link, changed } = await update(ctx, slug!, files);
 			// The object says it by `changed`.
 			if (!changed && !flags.json) printErr(`nothing changed in '${slug}': no commit, nothing to deploy`);
@@ -229,9 +231,14 @@ function releaseWarnings(): void {
 	for (const message of heldWarnings.splice(0)) printWarning(message);
 }
 
+function configOf(flags: Record<string, unknown>): PublisherConfig {
+	return loadConfig(flags.site as string | undefined);
+}
+
 // context: what the core needs to act on the target Site, and that Site's name.
-async function context(flags: Record<string, unknown>): Promise<Context & { site: string }> {
-	const config = loadConfig(flags.site as string | undefined);
+// A command with an input loads the config before reading it, so a problem with
+// the config comes first; the token is looked for only once the input is good.
+async function context(flags: Record<string, unknown>, config = configOf(flags)): Promise<Context & { site: string }> {
 	const { token } = await foundToken(config.site);
 	const repo = new GitHub({ ...config, token });
 	const warn = flags.json ? (message: string) => void heldWarnings.push(message) : printWarning;
@@ -244,7 +251,7 @@ async function main(argv: string[]): Promise<number> {
 		const twoWords = argv.slice(0, 2).join(' ');
 		const [name, rest] = Object.hasOwn(COMMANDS, twoWords) ? [twoWords, argv.slice(2)] : [argv[0], argv.slice(1)];
 		if (name === undefined || name.startsWith('-')) throw new UsageError(usageLine());
-		const cmd = COMMANDS[name];
+		const cmd = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
 		if (!cmd) throw new UsageError(`unknown command: ${name}\n${usageLine()}`);
 		let parsed;
 		try {

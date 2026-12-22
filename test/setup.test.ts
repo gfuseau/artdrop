@@ -155,6 +155,17 @@ test('setup: an existing Site is updated, and ARTDROP_SITE changes nothing about
 	assert.deepEqual(w.fake.requestsTo(w.fake), []);
 });
 
+test("setup: replacing a configured Site's token without --branch keeps its branch", async (t) => {
+	const w = await world(t);
+	const repo = addRepo(w, true);
+	const sites = { other: siteOf(repo) };
+	saveSites({ default: 'other', sites }, w.env);
+	const r = await w.run(['setup', '--site', 'other', '--repo', 'your-org/other-site', '--token-stdin'], { env: NO_ENV_TOKEN, stdin: repo.token });
+	assert.equal(r.code, 0, r.stdout + r.stderr);
+	assert.match(r.stdout, /your-org\/other-site, branch live$/m);
+	assert.deepEqual(savedConfig(w), { default: 'other', sites: { other: { owner: 'your-org', repo: 'other-site', branch: 'live' } } });
+});
+
 test('setup: the token given is the one checked, not ARTDROP_GITHUB_TOKEN, which is said to win afterwards', async (t) => {
 	const w = await world(t);
 	const good = await w.run(['setup', '--site', 'main', '--repo', REPO, '--token-stdin'], { env: { ARTDROP_GITHUB_TOKEN: 'wrong-token' }, stdin: w.fake.token });

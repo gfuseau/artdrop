@@ -2,7 +2,7 @@
 // box against the fake GitHub: what reaches a Site's git history stays there.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { SITE, world, type World } from './helpers.ts';
@@ -68,6 +68,35 @@ test('publish and update: a single file named like a secret is refused too, thou
 	}
 	assert.deepEqual(w.fake.requests, []);
 	assert.equal(w.fake.head(), before);
+});
+
+test('publish and update: a symlink to a file named like a secret is refused, naming both, whatever its own name', async (t) => {
+	const w = await world(t);
+	w.fake.seedArtifact('car-sale');
+	const before = w.fake.head();
+	writeFileSync(join(w.dir, '.env'), 'hush-hush\n');
+	symlinkSync(join(w.dir, '.env'), join(w.cwd, 'page.html'));
+	// a symlink to that symlink
+	symlinkSync('page.html', join(w.cwd, 'other.html'));
+	for (const name of ['page.html', 'other.html']) {
+		for (const args of [['publish', name], ['update', 'car-sale', name]]) {
+			const r = await w.run(args);
+			assert.equal(r.code, 1);
+			assert.equal(r.stdout, '');
+			assert.match(r.stderr, new RegExp(`^artdrop: refusing ${name}, .*/\\.env: `));
+			assert.doesNotMatch(r.stderr, /hush-hush/);
+		}
+	}
+	assert.deepEqual(w.fake.requests, []);
+	assert.equal(w.fake.head(), before);
+});
+
+test('publish: a symlink to a harmless file is followed', async (t) => {
+	const w = await world(t);
+	symlinkSync(w.makeHtml('real.html', 'Real page'), join(w.cwd, 'link.html'));
+	const r = await w.run(['publish', 'link.html', 'linked']);
+	assert.equal(r.code, 0, r.stderr);
+	assert.match(w.fake.readFile(`${SITE.artifactFolder}/linked/index.html`)!.toString(), /Real page/);
 });
 
 test('publish: names that only resemble a secret are published, and so is a file in a folder named like one', async (t) => {

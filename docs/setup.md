@@ -38,7 +38,7 @@ Without a terminal, or in a script, give the answers as options and pipe the tok
 artdrop setup --site main --repo your-name/your-site --token-stdin < token.txt
 ```
 
-- `--branch <branch>`: `main` if left out.
+- `--branch <branch>`: if left out, the branch the Site already has, or `main` for a new one.
 - `--default`: make it the default Site. The first one becomes it anyway.
 - `--shared-token`: use one token for every Site instead of one per Site. This Site's own stored token is removed.
 - Without `--token-stdin`, it keeps the token already found on the machine, `gh`'s included, and fails if there is none.

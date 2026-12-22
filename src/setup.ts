@@ -4,7 +4,7 @@
 // Everything is checked before anything is saved.
 
 import { text } from 'node:stream/consumers';
-import { credentials, ENV, findToken, type FoundToken, isSiteName, isToken, loadSites, parseRepo, saveSites, SITE_NAME_RULE } from './config.ts';
+import { credentials, ENV, findToken, type FoundToken, isSiteName, isToken, loadSites, parseRepo, saveSites, type Sites, SITE_NAME_RULE } from './config.ts';
 import { reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
 
@@ -41,7 +41,7 @@ export async function setup(flags: SetupFlags): Promise<SetupResult | undefined>
 	const sites = loadSites();
 	const given = await answersGiven(flags);
 	const terminal = process.stdin.isTTY && process.stdout.isTTY;
-	const answers = terminal ? await (await import('./setup-prompts.ts')).ask(given, sites) : complete(given);
+	const answers = terminal ? await (await import('./setup-prompts.ts')).ask(given, sites) : complete(given, sites);
 	return answers && save(answers);
 }
 
@@ -62,13 +62,14 @@ async function tokenFromStdin(): Promise<string> {
 	return token;
 }
 
-// complete: the answers with nobody to ask.
-function complete({ site, repo, branch = 'main', makeDefault = false, shared = false, token }: Partial<Answers>): Answers {
+// complete: the answers with nobody to ask. A configured Site keeps its branch.
+function complete({ site, repo, branch, makeDefault = false, shared = false, token }: Partial<Answers>, { sites }: Sites): Answers {
 	if (site === undefined || repo === undefined) {
 		const missing = [site === undefined && '--site', repo === undefined && '--repo'].filter(Boolean).join(' and ');
 		throw new UsageError(`${missing} missing: give it as an option, or run 'artdrop setup' in a terminal to be asked`);
 	}
-	return { site, repo, branch, makeDefault, shared, token };
+	const before = Object.hasOwn(sites, site) ? sites[site] : undefined;
+	return { site, repo, branch: branch ?? before?.branch ?? 'main', makeDefault, shared, token };
 }
 
 async function save({ site, repo, branch, makeDefault, shared, token }: Answers): Promise<SetupResult> {
