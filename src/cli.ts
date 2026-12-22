@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // artdrop: the Publisher's command line.
-//   artdrop publish <file|dir> [name]
+//   artdrop publish <file|dir|-> [name]   (-: the page on stdin)
 //   artdrop update <slug> <file|dir>
 //   artdrop get <slug> <dir>
 //   artdrop delete <slug>
@@ -19,7 +19,7 @@ import { slugSource } from './core/names.ts';
 import { type Context, get, publish, remove, update } from './core/publisher.ts';
 import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
-import { readInput } from './input-files.ts';
+import { readInput, readStdin } from './input-files.ts';
 
 // Exit codes: 0 done; 2 nothing was attempted (wrong arguments, or a Publisher
 // config that is malformed or lacks the Site: the `config` failure); 1 any other failure, and anything
@@ -49,12 +49,12 @@ const SITE_OPTION = { site: { type: 'string' } } satisfies ParseArgsOptionsConfi
 
 const COMMANDS: Record<string, Command> = {
 	publish: {
-		usage: 'publish <file|dir> [name] [--site <name>]',
+		usage: 'publish <file|dir|-> [name] [--site <name>]',
 		minArgs: 1,
 		maxArgs: 2,
 		options: SITE_OPTION,
 		async run([input, name], flags) {
-			const files = await readInput(input!);
+			const files = input === '-' ? await readStdin() : await readInput(input!);
 			const { link } = await publish(await context(flags), files, name);
 			return [link];
 		},
