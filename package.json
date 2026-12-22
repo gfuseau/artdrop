@@ -19,6 +19,7 @@
 		"typecheck": "tsc",
 		"lint": "node scripts/check-boundaries.ts",
 		"sandbox": "node scripts/sandbox.ts",
+		"eval": "node evals/run.ts",
 		"build": "tsdown",
 		"smoke": "node --test test/package.smoke.ts",
 		"prepublishOnly": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm test"
