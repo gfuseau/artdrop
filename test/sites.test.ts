@@ -1,0 +1,189 @@
+// Several Sites on one machine: where they are configured, which one a command
+// targets (--site, else ARTDROP_SITE, else the default Site), and that a
+// command reaches no other. Each Site is a repo of its own on the fake GitHub.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { configFolder, ENV, saveSites } from '../src/config.ts';
+import type { FakeRepo } from './fake-github.ts';
+import { publishedSlug, siteOf, type World, world } from './helpers.ts';
+
+const PUBLIC_LINK_BASE = 'https://public.example';
+
+// addPublicSite: a second Site, 'public', in a public repo with a branch and a
+// Link base of its own. It shares the default Site's token.
+function addPublicSite(w: World, branch = 'live'): FakeRepo {
+	const repo = w.fake.addRepo({
+		owner: 'your-org',
+		repo: 'public-site',
+		private: false,
+		token: w.fake.token,
+		branch,
+		site: { linkBase: PUBLIC_LINK_BASE, artifactFolder: 'pages', deployWorkflow: 'deploy.yml' },
+	});
+	saveSites({ default: 'main', sites: { main: siteOf(w.fake), public: siteOf(repo) } }, w.env);
+	return repo;
+}
+
+// Every command that targets a Site, on an Artifact 'poster' both Sites have.
+const COMMANDS: [name: string, args: (w: World) => string[]][] = [
+	['publish', (w) => ['publish', w.makeHtml()]],
+	['update', (w) => ['update', 'poster', w.makeHtml()]],
+	['get', (w) => ['get', 'poster', join(w.dir, 'copy')]],
+	['delete', (w) => ['delete', 'poster']],
+	['list', () => ['list']],
+];
+
+for (const [name, args] of COMMANDS) {
+	test(`${name}: --site picks the Site, and no other Site's repo is asked anything`, async (t) => {
+		const w = await world(t);
+		const repo = addPublicSite(w);
+		w.fake.seedArtifact('poster');
+		repo.seedArtifact('poster');
+		const before = w.fake.head();
+		const r = await w.run([...args(w), '--site', 'public']);
+		assert.equal(r.code, 0, r.stderr);
+		assert.equal(w.fake.head(), before);
+		assert.deepEqual(w.fake.requestsTo(w.fake), []);
+		assert.ok(w.fake.requests.length > 0);
+		if (name !== 'list' && name !== 'get') assert.ok(r.lastLine.startsWith(`${PUBLIC_LINK_BASE}/`), r.lastLine);
+	});
+
+	test(`${name}: an unknown Site is named, exits 2, points at artdrop setup and asks GitHub nothing`, async (t) => {
+		const w = await world(t);
+		const r = await w.run([...args(w), '--site', 'nope']);
+		assert.equal(r.code, 2);
+		assert.equal(r.stdout, '');
+		assert.match(r.stderr, /^artdrop: .*'nope'.*--site/);
+		assert.match(r.stderr, /artdrop setup/);
+		assert.deepEqual(w.fake.requests, []);
+	});
+
+	test(`${name}: with no Site configured, it exits 2, points at artdrop setup and asks GitHub nothing`, async (t) => {
+		const w = await world(t);
+		const r = await w.run(args(w), { env: { XDG_CONFIG_HOME: join(w.dir, 'empty-config') } });
+		assert.equal(r.code, 2);
+		assert.equal(r.stdout, '');
+		assert.match(r.stderr, /^artdrop: no Site .*artdrop setup/);
+		assert.deepEqual(w.fake.requests, []);
+	});
+}
+
+test('sites: without --site or ARTDROP_SITE, a command targets the default Site', async (t) => {
+	const w = await world(t);
+	const repo = addPublicSite(w);
+	assert.equal((await w.run(['publish', w.makeHtml()])).code, 0);
+	assert.ok(publishedSlug(w.fake));
+	assert.deepEqual(w.fake.requestsTo(repo), []);
+});
+
+test('sites: ARTDROP_SITE beats the default Site, and --site beats ARTDROP_SITE', async (t) => {
+	const w = await world(t);
+	const repo = addPublicSite(w);
+	// Written out, not read from ENV, so a changed name fails here.
+	const env = { ARTDROP_SITE: 'public' };
+	const byEnv = await w.run(['publish', w.makeHtml()], { env });
+	assert.equal(byEnv.code, 0, byEnv.stderr);
+	assert.equal(byEnv.lastLine, `${PUBLIC_LINK_BASE}/${publishedSlug(repo)}/`);
+	assert.deepEqual(w.fake.requestsTo(w.fake), []);
+
+	const asked = w.fake.requestsTo(repo).length;
+	const byFlag = await w.run(['publish', w.makeHtml(), '--site', 'main'], { env });
+	assert.equal(byFlag.code, 0, byFlag.stderr);
+	assert.ok(publishedSlug(w.fake));
+	assert.equal(w.fake.requestsTo(repo).length, asked);
+});
+
+test('sites: an empty --site is refused, never read as the default Site', async (t) => {
+	const w = await world(t);
+	const r = await w.run(['publish', w.makeHtml(), '--site', '']);
+	assert.equal(r.code, 2);
+	assert.match(r.stderr, /unknown Site ''/);
+	assert.deepEqual(w.fake.requests, []);
+});
+
+test('sites: an unknown Site in ARTDROP_SITE is named with the variable and exits 2', async (t) => {
+	const w = await world(t);
+	// A name every JavaScript object answers to is no Site either.
+	const r = await w.run(['list'], { env: { [ENV.site]: 'constructor' } });
+	assert.equal(r.code, 2);
+	assert.match(r.stderr, /'constructor'.*ARTDROP_SITE.*artdrop setup/);
+	assert.deepEqual(w.fake.requests, []);
+});
+
+test('sites: with Sites but no default, a command that names none exits 2 and lists them', async (t) => {
+	const w = await world(t);
+	saveSites({ sites: { main: siteOf(w.fake) } }, w.env);
+	const r = await w.run(['list']);
+	assert.equal(r.code, 2);
+	assert.match(r.stderr, /no default Site.*main.*artdrop setup/);
+	assert.deepEqual(w.fake.requests, []);
+	assert.equal((await w.run(['list', '--site', 'main'])).code, 0);
+});
+
+test('sites: a change lands on the branch the Site names, whatever characters it has', async (t) => {
+	const w = await world(t);
+	const repo = addPublicSite(w, 'publish/site#1');
+	const before = repo.head();
+	const r = await w.run(['publish', w.makeHtml(), 'poster', '--site', 'public']);
+	assert.equal(r.code, 0, r.stderr);
+	assert.equal(repo.commit(repo.head()).parents[0], before);
+	assert.equal(publishedSlug(repo), 'poster');
+});
+
+// The config file as it is on disk, written out: what a user may read or edit.
+function configText(w: World): string {
+	return JSON.stringify({ default: 'blog', sites: { blog: { owner: w.fake.owner, repo: w.fake.repo, branch: 'main' } } });
+}
+
+test('sites: the config is read from artdrop/config.json under XDG_CONFIG_HOME when that is set', async (t) => {
+	const w = await world(t);
+	const xdg = join(w.dir, 'xdg');
+	mkdirSync(join(xdg, 'artdrop'), { recursive: true });
+	writeFileSync(join(xdg, 'artdrop', 'config.json'), configText(w));
+	const r = await w.run(['list', '--site', 'blog'], { env: { XDG_CONFIG_HOME: xdg } });
+	assert.equal(r.code, 0, r.stderr);
+	// The Site configured under HOME is not seen.
+	assert.equal((await w.run(['list', '--site', 'main'], { env: { XDG_CONFIG_HOME: xdg } })).code, 2);
+});
+
+test('sites: on Linux the config is ~/.config/artdrop/config.json by default', { skip: process.platform !== 'linux' }, async (t) => {
+	const w = await world(t);
+	writeFileSync(join(w.home, '.config', 'artdrop', 'config.json'), configText(w));
+	const r = await w.run(['list', '--site', 'blog']);
+	assert.equal(r.code, 0, r.stderr);
+});
+
+test('sites: running a command never changes the config', async (t) => {
+	const w = await world(t);
+	const file = join(configFolder(w.env), 'config.json');
+	const before = readFileSync(file, 'utf8');
+	assert.equal((await w.run(['publish', w.makeHtml()])).code, 0);
+	assert.equal(readFileSync(file, 'utf8'), before);
+});
+
+const TARGET = { owner: 'your-name', repo: 'your-site', branch: 'main' };
+for (const [what, text] of [
+	['is not JSON', '{ nope'],
+	['is not an object', '[]'],
+	['has no sites', '{ "default": "main" }'],
+	['has a Site without a repo', JSON.stringify({ default: 'main', sites: { main: { owner: 'your-name', branch: 'main' } } })],
+	['has a repo that is a path', JSON.stringify({ default: 'main', sites: { main: { ...TARGET, repo: '../other' } } })],
+	['has an empty branch', JSON.stringify({ default: 'main', sites: { main: { ...TARGET, branch: '' } } })],
+	['has a malformed Site name', JSON.stringify({ default: 'main', sites: { main: TARGET, 'My Site': TARGET } })],
+	['has a default that is not a name', JSON.stringify({ default: 1, sites: { main: TARGET } })],
+] as const) {
+	test(`sites: a config file that ${what} is named, exits 2 and asks GitHub nothing`, async (t) => {
+		const w = await world(t);
+		const file = join(configFolder(w.env), 'config.json');
+		writeFileSync(file, text);
+		const r = await w.run(['list']);
+		assert.equal(r.code, 2, r.stderr);
+		assert.equal(r.stdout, '');
+		assert.ok(r.stderr.includes(file), r.stderr);
+		assert.deepEqual(w.fake.requests, []);
+		assert.equal(readFileSync(file, 'utf8'), text);
+	});
+}

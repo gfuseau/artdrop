@@ -4,12 +4,12 @@
 // stderr, and the commits that reached the fake GitHub.
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { ENV } from '../src/config.ts';
-import { FakeGitHub, SITE } from './fake-github.ts';
+import { configFolder, ENV, saveSites, type SiteTarget } from '../src/config.ts';
+import { FakeGitHub, type FakeRepo, SITE } from './fake-github.ts';
 
 export { SITE } from './fake-github.ts';
 
@@ -82,9 +82,38 @@ export interface World {
 	makeFolder(name?: string): string;
 }
 
+// siteOf: a repo of the fake GitHub as the Site config names it.
+export function siteOf(repo: FakeRepo): SiteTarget {
+	return { owner: repo.owner, repo: repo.repo, branch: repo.branch };
+}
+
+// The two fixtures below spell out where the credential store keeps tokens (its
+// file and account names), as an independent oracle of src/credentials.ts.
+
+// writeTokenFile: a stored token's file, as the store leaves it without an OS
+// keyring: `site-<name>` for one Site's, `shared` for the shared one.
+export function writeTokenFile(w: World, name: 'shared' | `site-${string}`, content: string, mode = 0o600): string {
+	const folder = join(configFolder(w.env), 'credentials');
+	mkdirSync(folder, { recursive: true, mode: 0o700 });
+	const file = join(folder, `${name}.token`);
+	writeFileSync(file, content);
+	chmodSync(file, mode);
+	return file;
+}
+
+// withKeyring: the environment in which the OS keyring is a file holding these
+// tokens: `site:<name>` for one Site's, `shared` for the shared one.
+export function withKeyring(w: World, tokens: Record<string, string>): Record<string, string> {
+	const file = join(w.dir, 'keyring.json');
+	writeFileSync(file, JSON.stringify(tokens));
+	return { [ENV.testKeyring]: `file:${file}` };
+}
+
 // world: a fresh fake GitHub seeded with the Site, a scratch folder and an
 // environment that can only reach the fake: the token and base URL point at
-// it, HOME is empty, and PATH holds no `gh`. Torn down after the test.
+// it, HOME holds only the Site config (the fake's default repo as the default
+// Site, 'main'), the OS keyring counts as unavailable, and PATH holds no `gh`.
+// Torn down after the test.
 export async function world(t: TestContext): Promise<World> {
 	const fake = await new FakeGitHub().start();
 	fake.seedSite();
@@ -102,11 +131,13 @@ export async function world(t: TestContext): Promise<World> {
 		HOME: home,
 		TMPDIR: dir,
 		[ENV.token]: fake.token,
+		[ENV.testKeyring]: 'unavailable',
 		[ENV.apiUrl]: fake.url,
 		[ENV.pollSecs]: '0',
 		[ENV.runFindPolls]: '3',
 		[ENV.runWaitPolls]: '10',
 	};
+	saveSites({ default: 'main', sites: { main: siteOf(fake) } }, env);
 	return {
 		fake,
 		dir,
@@ -156,9 +187,9 @@ export function runScript(script: string, args: string[], cwd: string, env: Reco
 	});
 }
 
-// publishedSlug: the slug of the Artifact the commit at main's head adds.
-export function publishedSlug(fake: FakeGitHub): string | undefined {
-	const prefix = `${SITE.artifactFolder}/`;
+// publishedSlug: the slug of the Artifact the commit at the branch's head adds.
+export function publishedSlug(fake: FakeRepo): string | undefined {
+	const prefix = `${fake.site.artifactFolder}/`;
 	for (const path of fake.changedPaths(fake.head())) {
 		const m = path.slice(prefix.length).match(/^([^/]+)\/index\.html$/);
 		if (path.startsWith(prefix) && m) return m[1];

@@ -20,7 +20,7 @@ test('check-token: a good token passes every step, says where it came from, and 
 	assert.match(r.stdout, new RegExp(`from the ${ENV.token} environment variable`));
 	for (const step of ['read ', 'site.config.json', `list runs of the deploy workflow ${SITE.deployWorkflow}`, 'unreferenced blob']) assert.ok(r.stdout.includes(step), r.stdout);
 	assert.equal(w.fake.head(), before);
-	assert.ok(w.fake.requests.every((q) => q.path !== '/repos/gfuseau/artifacts/git/refs/heads/main' || q.method === 'GET'));
+	assert.ok(w.fake.requests.every((q) => q.method !== 'PATCH'));
 });
 
 test('check-token: no token anywhere says where to put one and asks GitHub nothing', async (t) => {

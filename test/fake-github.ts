@@ -1,13 +1,19 @@
 // The fake GitHub: a small HTTP server on 127.0.0.1 (ephemeral port) answering
-// the REST calls the GitHub adapter makes, over an in-memory repo. It is seeded
+// the REST calls the GitHub adapter makes, over in-memory repos. Each is seeded
 // with a fixture Site config and top-level Site files, so the Publisher's tests
 // run standalone with no Site checkout.
 //
+// The FakeGitHub is itself its default repo (private): `fake.head()`,
+// `fake.changeMode` and the rest act on it. `addRepo` adds another, with its
+// own visibility, token, branch, Site config, history, runs and modes. The
+// request log is one for all of them: `requestsTo(repo)` picks one repo's.
+//
 // What it enforces, like GitHub:
-//   - only the target repo of the Publisher config exists; a request without
-//     the expected token gets 401 Bad credentials;
+//   - only its own repos exist; a request whose token belongs to none of them
+//     gets 401 Bad credentials; a token of another repo gets 404 from a private
+//     repo, and from a public one its reads but 403 for a write;
 //   - a non-forced ref update succeeds only as a fast forward (compare-and-swap
-//     on `main`);
+//     on the repo's branch);
 //   - a deploy run exists only for a commit that `main` was moved to, and only
 //     under the deploy workflow named in the Site config: a request naming any
 //     other workflow gets 404;
@@ -22,7 +28,6 @@
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { TARGET } from '../src/config.ts';
 
 // Written out here, not imported from the core (SITE_CONFIG_PATH): an
 // independent oracle of where a Site keeps its config.
@@ -96,9 +101,9 @@ export interface Run {
 
 export interface DeployMode {
 	// Called when `main` moves to a commit: create its run, or not.
-	onPush(fake: FakeGitHub, sha: string): Run | undefined;
+	onPush(fake: FakeRepo, sha: string): Run | undefined;
 	// Called before each GET of the run: advance its state.
-	onView(fake: FakeGitHub, run: Run): void;
+	onView(fake: FakeRepo, run: Run): void;
 }
 
 export const deployModes = {
@@ -246,16 +251,33 @@ class HttpError extends Error {
 	}
 }
 
-export class FakeGitHub {
-	readonly token = 'fake-token-for-tests';
-	readonly owner = TARGET.owner;
-	readonly repo = TARGET.repo;
-	readonly branch = TARGET.branch;
+interface Answer {
+	status: number;
+	body?: unknown;
+	raw?: Buffer;
+}
+
+export interface FakeRepoOptions {
+	owner: string;
+	repo: string;
+	private: boolean;
+	// The one token with access to this repo (two repos may share one).
+	token: string;
+	branch?: string; // main by default
+	site?: Partial<SiteFacts>; // what its Site config says otherwise than SITE
+}
+
+// One repo: its git objects, branch, deploy runs and modes.
+export class FakeRepo {
+	readonly token: string;
+	readonly owner: string;
+	readonly repo: string;
+	readonly private: boolean;
+	readonly branch: string;
+	readonly site: SiteFacts;
 	// The repo's web page: a host the Publisher could not guess, so a URL in
 	// its messages can only have come from GitHub's answers.
-	readonly webUrl = `https://github.example/${TARGET.owner}/${TARGET.repo}`;
-	url = '';
-	readonly requests: LoggedRequest[] = [];
+	readonly webUrl: string;
 	readonly runs: Run[] = [];
 	deployMode: DeployModeName = 'success';
 	changeMode: ChangeMode = { kind: 'none' };
@@ -269,17 +291,15 @@ export class FakeGitHub {
 	private commits = new Map<string, Commit>();
 	private refs = new Map<string, string>();
 	private nextRunId = 1000;
-	private server = createServer((req, res) => void this.handle(req, res));
 
-	async start(): Promise<this> {
-		await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
-		this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
-		return this;
-	}
-
-	async close(): Promise<void> {
-		this.server.closeAllConnections();
-		await new Promise<void>((resolve) => this.server.close(() => resolve()));
+	constructor(opts: FakeRepoOptions) {
+		this.token = opts.token;
+		this.owner = opts.owner;
+		this.repo = opts.repo;
+		this.private = opts.private;
+		this.branch = opts.branch ?? 'main';
+		this.site = { ...SITE, ...opts.site };
+		this.webUrl = `https://github.example/${this.owner}/${this.repo}`;
 	}
 
 	// --- Seeding and moving main (as another machine would) ---
@@ -287,10 +307,10 @@ export class FakeGitHub {
 	// The first commit on main: the fixture Site's top-level files and Site config.
 	seedSite(): string {
 		const files: Record<string, Buffer> = {
-			[SITE_CONFIG_FILE]: Buffer.from(`${JSON.stringify(SITE, null, '\t')}\n`),
+			[SITE_CONFIG_FILE]: Buffer.from(`${JSON.stringify(this.site, null, '\t')}\n`),
 		};
 		for (const [name, content] of Object.entries(SITE_FIXTURE_FILES)) {
-			files[`${SITE.artifactFolder}/${name}`] = Buffer.from(content);
+			files[`${this.site.artifactFolder}/${name}`] = Buffer.from(content);
 		}
 		return this.commitFiles('seed', files);
 	}
@@ -305,7 +325,7 @@ export class FakeGitHub {
 	// one commit. The manifest's shape is an independent oracle of the core's; a
 	// title here is plain text in a bare <title>.
 	changeArtifact(verb: 'publish' | 'update' | 'delete', slug: string, files: Record<string, string | Buffer>, opts: { date?: string } = {}): string {
-		const folder = `${SITE.artifactFolder}/${slug}`;
+		const folder = `${this.site.artifactFolder}/${slug}`;
 		const artifacts = this.manifest()?.artifacts ?? {};
 		if (verb === 'delete') delete artifacts[slug];
 		else artifacts[slug] = { title: String(files['index.html']).match(/<title>([^<]*)/)?.[1]?.trim() ?? '', updated: opts.date ?? new Date().toISOString() };
@@ -362,7 +382,7 @@ export class FakeGitHub {
 	// artifactFolders: the folders in the Artifact folder at a commit (default:
 	// main), sorted.
 	artifactFolders(ref = this.head()): string[] {
-		const prefix = `${SITE.artifactFolder}/`;
+		const prefix = `${this.site.artifactFolder}/`;
 		const names = new Set<string>();
 		for (const path of this.flatten(this.commit(ref).tree).keys()) {
 			const rest = path.startsWith(prefix) ? path.slice(prefix.length) : '';
@@ -493,49 +513,27 @@ export class FakeGitHub {
 
 	// --- HTTP ---
 
-	private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-		const url = new URL(req.url ?? '/', this.url);
-		const chunks: Buffer[] = [];
-		for await (const chunk of req) chunks.push(chunk as Buffer);
-		const raw = Buffer.concat(chunks).toString('utf8');
-		let status = 200;
-		let body: unknown;
-		let rawBody: Buffer | undefined;
-		try {
-			if (req.headers.authorization !== `Bearer ${this.token}`) throw new HttpError(401, 'Bad credentials');
-			const mode = this.changeMode;
-			if (mode.kind === 'authFailure') {
-				if (mode.as === 'bad-credentials') throw new HttpError(401, 'Bad credentials');
-				if (req.method !== 'GET') throw new HttpError(403, READ_ONLY_MESSAGE);
-			}
-			if (mode.kind === 'noAccess') throw new HttpError(404, 'Not Found');
-			if (mode.kind === 'noActions' && /\/actions\//.test(url.pathname)) throw new HttpError(403, READ_ONLY_MESSAGE);
-			const answer = this.route(req.method ?? 'GET', url, raw ? JSON.parse(raw) : undefined, req.headers.accept ?? '');
-			status = answer.status;
-			body = answer.body;
-			rawBody = answer.raw;
-		} catch (e) {
-			if (e instanceof DropConnection) {
-				this.requests.push({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, status: 0 });
-				req.socket.destroy();
-				return;
-			}
-			status = e instanceof HttpError ? e.status : 500;
-			body = { message: e instanceof Error ? e.message : String(e) };
+	// answer: this repo's answer to a request whose token GitHub knows.
+	answer(token: string, method: string, url: URL, input: any, accept: string): Answer {
+		const mode = this.changeMode;
+		const write = method !== 'GET';
+		if (token !== this.token) {
+			if (this.private) throw new HttpError(404, 'Not Found');
+			if (write) throw new HttpError(403, READ_ONLY_MESSAGE);
 		}
-		this.requests.push({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, status });
-		if (rawBody) {
-			res.writeHead(status, { 'content-type': 'application/vnd.github.raw' }).end(rawBody);
-		} else {
-			res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+		if (mode.kind === 'authFailure') {
+			if (mode.as === 'bad-credentials') throw new HttpError(401, 'Bad credentials');
+			if (write) throw new HttpError(403, READ_ONLY_MESSAGE);
 		}
+		if (mode.kind === 'noAccess') throw new HttpError(404, 'Not Found');
+		if (mode.kind === 'noActions' && /\/actions\//.test(url.pathname)) throw new HttpError(403, READ_ONLY_MESSAGE);
+		return this.route(method, url, input, accept);
 	}
 
-	private route(method: string, url: URL, input: any, accept: string): { status: number; body?: unknown; raw?: Buffer } {
-		if (url.pathname === '/graphql') throw new HttpError(400, 'fake GitHub: GraphQL is refused, the Publisher speaks REST only');
+	private route(method: string, url: URL, input: any, accept: string): Answer {
 		const prefix = `/repos/${this.owner}/${this.repo}/`;
 		if (method === 'GET' && url.pathname === prefix.slice(0, -1)) {
-			return { status: 200, body: { full_name: `${this.owner}/${this.repo}`, html_url: this.webUrl } };
+			return { status: 200, body: { full_name: `${this.owner}/${this.repo}`, html_url: this.webUrl, private: this.private } };
 		}
 		if (!url.pathname.startsWith(prefix)) throw new HttpError(404, 'Not Found');
 		const path = url.pathname.slice(prefix.length);
@@ -543,13 +541,13 @@ export class FakeGitHub {
 		let m: RegExpMatchArray | null;
 
 		if (method === 'GET' && (m = path.match(/^git\/ref\/heads\/(.+)$/))) {
-			const sha = this.refs.get(m[1]!);
+			const sha = this.refs.get(decodeURIComponent(m[1]!));
 			if (!sha) throw new HttpError(404, 'Not Found');
 			return { status: 200, body: { ref: `refs/heads/${m[1]}`, object: { sha, type: 'commit' } } };
 		}
 		if (method === 'PATCH' && (m = path.match(/^git\/refs\/heads\/(.+)$/))) {
-			const current = this.refs.get(m[1]!);
-			if (!current || m[1] !== this.branch) throw new HttpError(422, 'Reference does not exist');
+			const branch = decodeURIComponent(m[1]!);
+			if (branch !== this.branch) throw new HttpError(422, 'Reference does not exist');
 			if (!this.commits.has(input.sha)) throw new HttpError(422, 'Object does not exist');
 			this.beforeRefUpdate();
 			if (this.changeMode.kind === 'protected') throw new HttpError(422, PROTECTED_MESSAGE);
@@ -623,7 +621,7 @@ export class FakeGitHub {
 			return { status: 200, raw: content };
 		}
 		if (method === 'GET' && (m = path.match(/^actions\/workflows\/([^/]+)\/runs$/))) {
-			if (decodeURIComponent(m[1]!) !== SITE.deployWorkflow) throw new HttpError(404, 'Not Found');
+			if (decodeURIComponent(m[1]!) !== this.site.deployWorkflow) throw new HttpError(404, 'Not Found');
 			let runs = [...this.runs].reverse();
 			if (q.has('head_sha')) runs = runs.filter((r) => r.head_sha === q.get('head_sha'));
 			if (q.has('branch')) runs = runs.filter((r) => r.head_branch === q.get('branch'));
@@ -653,6 +651,85 @@ export class FakeGitHub {
 
 	private runJson(r: Run) {
 		const { views: _views, ...run } = r;
-		return { ...run, path: `.github/workflows/${SITE.deployWorkflow}`, html_url: `${this.webUrl}/actions/runs/${r.id}` };
+		return { ...run, path: `.github/workflows/${this.site.deployWorkflow}`, html_url: `${this.webUrl}/actions/runs/${r.id}` };
+	}
+}
+
+// The server, and its default repo.
+export class FakeGitHub extends FakeRepo {
+	url = '';
+	readonly requests: LoggedRequest[] = [];
+	private readonly repos: FakeRepo[] = [this];
+	private server = createServer((req, res) => void this.handle(req, res));
+
+	constructor() {
+		super({ owner: 'your-name', repo: 'your-site', private: true, token: 'fake-token-for-tests' });
+	}
+
+	async start(): Promise<this> {
+		await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+		this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+		return this;
+	}
+
+	async close(): Promise<void> {
+		this.server.closeAllConnections();
+		await new Promise<void>((resolve) => this.server.close(() => resolve()));
+	}
+
+	// addRepo: another repo on this GitHub, seeded with its own Site.
+	addRepo(opts: FakeRepoOptions): FakeRepo {
+		const repo = new FakeRepo(opts);
+		repo.seedSite();
+		this.repos.push(repo);
+		return repo;
+	}
+
+	// requestsTo: the requests one repo was asked, in order.
+	requestsTo(repo: FakeRepo): LoggedRequest[] {
+		const path = `/repos/${repo.owner}/${repo.repo}`;
+		return this.requests.filter((q) => q.path === path || q.path.startsWith(`${path}/`));
+	}
+
+	// asked: the repo a request is about.
+	private asked(url: URL): FakeRepo | undefined {
+		const [owner, name] = url.pathname.split('/').slice(2, 4);
+		return this.repos.find((r) => r.owner === owner && r.repo === name);
+	}
+
+	private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+		const url = new URL(req.url ?? '/', this.url);
+		const chunks: Buffer[] = [];
+		for await (const chunk of req) chunks.push(chunk as Buffer);
+		const raw = Buffer.concat(chunks).toString('utf8');
+		let status = 200;
+		let body: unknown;
+		let rawBody: Buffer | undefined;
+		try {
+			const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+			if (!this.repos.some((r) => r.token === token)) throw new HttpError(401, 'Bad credentials');
+			const input = raw ? JSON.parse(raw) : undefined;
+			if (url.pathname === '/graphql') throw new HttpError(400, 'fake GitHub: GraphQL is refused, the Publisher speaks REST only');
+			const repo = this.asked(url);
+			if (!repo) throw new HttpError(404, 'Not Found');
+			const answer = repo.answer(token, req.method ?? 'GET', url, input, req.headers.accept ?? '');
+			status = answer.status;
+			body = answer.body;
+			rawBody = answer.raw;
+		} catch (e) {
+			if (e instanceof DropConnection) {
+				this.requests.push({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, status: 0 });
+				req.socket.destroy();
+				return;
+			}
+			status = e instanceof HttpError ? e.status : 500;
+			body = { message: e instanceof Error ? e.message : String(e) };
+		}
+		this.requests.push({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, status });
+		if (rawBody) {
+			res.writeHead(status, { 'content-type': 'application/vnd.github.raw' }).end(rawBody);
+		} else {
+			res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+		}
 	}
 }

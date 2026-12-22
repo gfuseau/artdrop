@@ -5,7 +5,7 @@
 // - src/core/ is the Publisher core: it imports only other core files, Node's
 //   built-ins and parse5, so a future MCP server can call it unchanged.
 // - test/ drives the CLI as a separate process: from src/ it imports only
-//   src/config.ts (env var names and the target repo, the test hooks' home).
+//   src/config.ts (env var names, the Site config and where it is stored).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';

@@ -8,9 +8,11 @@ import type { Verb } from './change.ts';
 export type FailureKind =
 	// The input or name can't be published (bad file, taken name...): nothing committed.
 	| 'refused'
-	// The Publisher's own config (an environment variable) is malformed: nothing attempted.
+	// The Publisher's own config (an environment variable, the configured Sites) is
+	// malformed or lacks the Site asked for: nothing attempted.
 	| 'config'
-	// get could not write the Artifact's files where asked (what it wrote is removed).
+	// A file could not be written on this machine: one of get's (what it wrote is
+	// removed), or a stored token.
 	| 'filesystem'
 	// No usable GitHub token.
 	| 'auth'
