@@ -59,7 +59,7 @@ An agent should ask for all of it at once:
 
 - **A name for the Site**, such as `pages`: lowercase letters, digits and hyphens. It becomes the repository's name and the first part of every Link. Pick one that no Worker in your Cloudflare account has: the deploy would replace that Worker.
 - **Your account ID and your `workers.dev` subdomain**, both on Cloudflare's [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page. A new Cloudflare account may have to choose its subdomain there first.
-- **A Cloudflare API token**: open [this form](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=artdrop), already filled in with the one permission it needs (Workers Scripts: Edit), and create it. Keep it for step 3, and **never paste it in a chat with an agent**.
+- **A Cloudflare API token**: open [this form](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=artdrop), already filled in with the one permission it needs (Workers Scripts: Edit). Change **All accounts** to your own account, and create it. Keep it for step 3, and **never paste it in a chat with an agent**.
 
 ### 3. Create your Site
 
