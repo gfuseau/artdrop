@@ -7,9 +7,10 @@ import { type Change, DONE, landChange, snapshot, type Snapshot, type Verb } fro
 import { publishChecks } from './checks.ts';
 import { type PollBudget, waitForDeploy } from './deploy.ts';
 import { Failure } from './failures.ts';
-import { checkSizes } from './input.ts';
+import { checkNames, checkSizes } from './input.ts';
 import { checkExisting, checkName, isTaken, newSlug, siteFiles, type SlugSource } from './names.ts';
 import { type GetFault, place, prepareTarget } from './output.ts';
+import { withLink } from './placeholder.ts';
 import type { InputFile, RemoteFile, Repo } from './repo.ts';
 import { linkFor, type SiteConfig } from './site.ts';
 
@@ -31,13 +32,16 @@ export interface Published {
 // publish: a new Artifact, at the Named Link `name` if given, else at a random
 // Link. Resolves once its deploy run succeeded (the Link is live).
 export async function publish(ctx: Context, files: readonly InputFile[], name?: string): Promise<Published> {
+	checkNames(files);
 	const { change, site, commit } = await landChange(ctx.repo, (s) => {
 		if (name !== undefined) {
 			checkName(name, siteFiles(s.entries));
 			if (isTaken(s.entries, name)) throw new Failure('refused', `'${name}' is already taken: use update to change an existing Artifact`);
 		}
-		checkSizes(files, s.site);
-		return { verb: 'publish', slug: name ?? newSlug(ctx.slugs, (slug) => isTaken(s.entries, slug)), files };
+		const slug = name ?? newSlug(ctx.slugs, (slug) => isTaken(s.entries, slug));
+		const linked = withLink(files, linkFor(s.site, slug));
+		checkSizes(linked, s.site);
+		return { verb: 'publish', slug, files: linked };
 	});
 	return { slug: change.slug, link: await conclude(ctx, site, change, commit) };
 }
@@ -51,13 +55,15 @@ export interface Updated extends Published {
 // same checks as publish run on the input. When the Artifact already is
 // exactly this, nothing is committed and no deploy is waited for.
 export async function update(ctx: Context, slug: string, files: readonly InputFile[]): Promise<Updated> {
+	checkNames(files);
 	const unseen = watching(slug);
 	const { change, site, commit } = await landChange(ctx.repo, async (s) => {
 		checkExisting(slug, s.entries);
-		checkSizes(files, s.site);
+		const linked = withLink(files, linkFor(s.site, slug));
+		checkSizes(linked, s.site);
 		unseen(s, 'update');
 		const remote = await ctx.repo.listFiles(s.head.tree, `${s.site.artifactFolder}/${slug}`);
-		return { verb: 'update', slug, files, remote, unchanged: sameFiles(files, remote) };
+		return { verb: 'update', slug, files: linked, remote, unchanged: sameFiles(linked, remote) };
 	});
 	return { slug, link: await conclude(ctx, site, change, commit), changed: commit !== undefined };
 }

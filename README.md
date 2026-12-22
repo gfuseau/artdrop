@@ -2,10 +2,10 @@
 
 The TypeScript **Publisher** (ADR 0001, ADR 0002): writes **Artifacts** into a **Site** repository through GitHub's API. Node and pnpm (pinned in `mise.toml`), run directly in development with no build step.
 
-    node src/cli.ts publish <file|dir> [name] [--site <name>]
+    node src/cli.ts publish <file|dir|-> [name] [--site <name>]
 
 - `src/cli.ts`: the command line (arguments, output contract, exit codes).
-- `src/input-files.ts`: reads publish's and update's input from disk.
+- `src/input-files.ts`: reads publish's and update's input from disk, or publish's from stdin.
 - `src/setup.ts`, `src/setup-prompts.ts`: `artdrop setup`, saving a Site and its token, and the questions it asks in a terminal.
 - `src/status.ts`: the report of `artdrop status`, which `setup` ends with.
 - `src/core/`: the Publisher core: operations, input rules, publish checks and the change and deploy protocols; the `Repo` port (`repo.ts`) is what the adapter implements.

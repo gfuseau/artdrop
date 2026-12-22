@@ -3,6 +3,7 @@
 // in a terminal, prompts (setup-prompts.ts) ask for the ones not given.
 // Everything is checked before anything is saved.
 
+import { text } from 'node:stream/consumers';
 import { credentials, ENV, findToken, type FoundToken, isSiteName, isToken, loadSites, parseRepo, saveSites, SITE_NAME_RULE } from './config.ts';
 import { reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
@@ -55,9 +56,7 @@ async function answersGiven(flags: SetupFlags): Promise<Partial<Answers>> {
 
 async function tokenFromStdin(): Promise<string> {
 	if (process.stdin.isTTY) throw new UsageError('--token-stdin reads a pipe, and a terminal would show the token: leave the option out to be asked for it');
-	const chunks: Buffer[] = [];
-	for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-	const token = Buffer.concat(chunks).toString('utf8').trim();
+	const token = (await text(process.stdin)).trim();
 	if (token === '') throw new UsageError('--token-stdin: stdin holds no token');
 	if (!isToken(token)) throw new UsageError('--token-stdin: stdin holds something that is not a token');
 	return token;

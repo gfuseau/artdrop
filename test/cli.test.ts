@@ -10,7 +10,7 @@ for (const args of [[], ['publish'], ['publish', 'a.html', 'b', 'c'], ['--all']]
 		const r = await w.run(args);
 		assert.equal(r.code, 2);
 		assert.equal(r.stdout, '');
-		assert.match(r.stderr, /^artdrop: .*usage: artdrop .*publish <file\|dir> \[name\]/ms);
+		assert.match(r.stderr, /^artdrop: .*usage: artdrop .*publish <file\|dir\|-> \[name\]/ms);
 		assert.deepEqual(w.fake.requests, []);
 	});
 }

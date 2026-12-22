@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // artdrop: the Publisher's command line.
-//   artdrop publish <file|dir> [name]
+//   artdrop publish <file|dir|-> [name]   (-: the page on stdin)
 //   artdrop update <slug> <file|dir>
 //   artdrop get <slug> <dir>
 //   artdrop delete <slug>
@@ -22,7 +22,7 @@ import { slugSource } from './core/names.ts';
 import { type Context, get, publish, remove, update } from './core/publisher.ts';
 import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
-import { readInput } from './input-files.ts';
+import { readInput, readStdin } from './input-files.ts';
 import { setup, type SetupFlags } from './setup.ts';
 import { publicNotice, reportLines, reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
@@ -60,12 +60,12 @@ const SITE_OPTION = { site: { type: 'string' } } satisfies ParseArgsOptionsConfi
 
 const COMMANDS: Record<string, Command> = {
 	publish: {
-		usage: 'publish <file|dir> [name] [--site <name>]',
+		usage: 'publish <file|dir|-> [name] [--site <name>]',
 		minArgs: 1,
 		maxArgs: 2,
 		options: SITE_OPTION,
 		async run([input, name], flags) {
-			const files = await readInput(input!);
+			const files = input === '-' ? await readStdin() : await readInput(input!);
 			const { link } = await publish(await context(flags), files, name);
 			return { lines: [link] };
 		},
