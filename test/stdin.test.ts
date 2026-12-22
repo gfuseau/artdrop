@@ -5,9 +5,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MAX_FILE_BYTES, SITE, SLUG_REGEX, goodPage, linkFor, publishedSlug, world } from './helpers.ts';
-
-const indexOf = (slug: string) => `${SITE.artifactFolder}/${slug}/index.html`;
+import { MAX_FILE_BYTES, SLUG_REGEX, goodPage, indexOf, linkFor, publishedSlug, world } from './helpers.ts';
 
 test('publish -: the page on stdin lands byte for byte as index.html at a random Link, printed last', async (t) => {
 	const w = await world(t);

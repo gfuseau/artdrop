@@ -14,6 +14,13 @@ export const PERMISSIONS = {
 	'deploy-runs': 'Actions: Read',
 	write: 'Contents: Read and write',
 } as const;
+
+// What a token must be given to pass them all: a write permission includes its
+// read one, and GitHub adds Metadata by itself.
+export const TOKEN_PERMISSIONS: readonly string[] = [...new Set<string>(Object.values(PERMISSIONS))].filter(
+	(p, _i, all) => p !== PERMISSIONS.repository && !all.includes(`${p} and write`),
+);
+
 export type CheckName = keyof typeof PERMISSIONS;
 
 export interface Check {

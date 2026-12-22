@@ -214,10 +214,3 @@ test("list: a repo the token can't see is a failure, not an empty Site", async (
 	assert.match(r.stderr, /^artdrop: GitHub answered 404 /);
 	assert.equal(w.fake.requests.length, 2);
 });
-
-test('the fake GitHub refuses GraphQL, so no command can pass its tests with it', async (t) => {
-	const w = await world(t);
-	const res = await fetch(`${w.fake.url}/graphql`, { method: 'POST', headers: { authorization: `Bearer ${w.fake.token}` }, body: '{"query":"{ viewer { login } }"}' });
-	assert.equal(res.status, 400);
-	assert.match(await res.text(), /GraphQL is refused/);
-});

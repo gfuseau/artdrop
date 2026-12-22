@@ -145,7 +145,7 @@ const COMMANDS: Record<string, Command> = {
 		async run(_args, flags) {
 			const reports: SiteReport[] = [];
 			for (const site of targetSites(flags.site as string | undefined)) reports.push(await reportOn(site));
-			return printReports(reports, flags.json === true);
+			return resultOf(reports, flags.json === true);
 		},
 	},
 	setup: {
@@ -167,7 +167,7 @@ const COMMANDS: Record<string, Command> = {
 				return { lines: [], code: EXIT.failure };
 			}
 			for (const warning of done.warnings) printErr(warning);
-			const result = printReports([done.report], false);
+			const result = resultOf([done.report], false);
 			const { site, ok } = done.report;
 			if (!ok) printErr(`the Site and its token stay saved: once that is fixed, check again with 'artdrop status --site ${site}'`);
 			return result;
@@ -204,10 +204,10 @@ function refuseToken(argv: string[]): void {
 	}
 }
 
-// printReports: the reports for stdout, a blank line between two. A public
-// repository's notice (a warning of the object under --json) and the Sites that
-// failed a check go to stderr.
-function printReports(reports: SiteReport[], inJson: boolean): Result {
+// resultOf: the result of a command that ends with these reports, a blank line
+// between two. It prints none of them, but says on stderr which Sites failed a
+// check and which are public (a warning of the object under --json).
+function resultOf(reports: SiteReport[], inJson: boolean): Result {
 	const notices = reports.map(publicNotice).filter((notice) => notice !== undefined);
 	if (!inJson) for (const notice of notices) printErr(notice);
 	for (const { site, ok } of reports) if (!ok) printErr(`a check failed for the Site '${site}'`);

@@ -2,8 +2,9 @@
 // options didn't give. What to do with the answers is setup.ts's.
 
 import { confirm, intro, isCancel, log, password, select, text } from '@clack/prompts';
-import { credentials, findToken, isSiteName, isToken, parseRepo, type Sites, SITE_NAME_RULE } from './config.ts';
+import { BRANCH_RULE, configuredSite, credentials, defaultBranch, findToken, isSiteName, isToken, parseRepo, REPO_RULE, SITE_NAME_RULE, type Sites } from './config.ts';
 import { Failure } from './core/failures.ts';
+import { TOKEN_PERMISSIONS } from './core/status.ts';
 import type { Answers } from './setup.ts';
 
 class Cancelled extends Error {}
@@ -25,7 +26,8 @@ export async function ask(given: Partial<Answers>, configured: Sites): Promise<A
 	}
 }
 
-async function questions(given: Partial<Answers>, { default: byDefault, sites }: Sites): Promise<Answers> {
+async function questions(given: Partial<Answers>, configured: Sites): Promise<Answers> {
+	const { default: byDefault, sites } = configured;
 	const names = Object.keys(sites);
 	intro('artdrop setup');
 	const site =
@@ -36,20 +38,21 @@ async function questions(given: Partial<Answers>, { default: byDefault, sites }:
 				validate: (v = '') => (isSiteName(v) ? undefined : SITE_NAME_RULE),
 			}),
 		));
-	const before = Object.hasOwn(sites, site) ? sites[site] : undefined;
+	const before = configuredSite(configured, site);
 	const repo =
 		given.repo ??
-		(await answered(
+		// Only a repository passes `validate`.
+		parseRepo(await answered(
 			text({
 				message: 'Its GitHub repository',
 				placeholder: 'owner/repo',
 				initialValue: before && `${before.owner}/${before.repo}`,
-				validate: (v = '') => (parseRepo(v) ? undefined : 'give it as owner/repo'),
+				validate: (v = '') => (parseRepo(v) ? undefined : REPO_RULE),
 			}),
-		));
+		))!;
 	const branch =
 		given.branch ??
-		(await answered(text({ message: 'The branch it deploys from', initialValue: before?.branch ?? 'main', validate: (v) => (v ? undefined : 'a branch has a name') })));
+		(await answered(text({ message: 'The branch it deploys from', initialValue: defaultBranch(configured, site), validate: (v) => (v ? undefined : BRANCH_RULE) })));
 	const isDefault = byDefault === undefined || byDefault === site;
 	const makeDefault = given.makeDefault ?? (isDefault || (await answered(confirm({ message: `Make it the default Site, in place of ${byDefault}?`, initialValue: false }))));
 	return { site, repo, branch, makeDefault, ...(await askToken(site, given.shared)) };
@@ -72,7 +75,7 @@ async function askToken(site: string, sharedOnly = false): Promise<Pick<Answers,
 	if (choice === 'stored-shared') return { shared: true };
 	const token = await answered(
 		password({
-			message: 'Paste the token (it stays hidden). It needs Contents: Read and write, and Actions: Read',
+			message: `Paste the token (it stays hidden). It needs these permissions: ${TOKEN_PERMISSIONS.join('; ')}`,
 			validate: (v = '') => (isToken(v.trim()) ? undefined : 'that is not a token'),
 		}),
 	);

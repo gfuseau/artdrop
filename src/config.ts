@@ -11,8 +11,9 @@ import Conf from 'conf';
 import type { PollBudget } from './core/deploy.ts';
 import type { GetFault } from './core/output.ts';
 import { Failure } from './core/failures.ts';
-import { isNamedFormat } from './core/names.ts';
-import { type CredentialStore, credentialStore } from './credentials.ts';
+import { isObject } from './core/json.ts';
+import { isNamedFormat, NAMED_FORMAT_RULE } from './core/names.ts';
+import { type CredentialStore, credentialStore, type FoundToken } from './credentials.ts';
 import { GITHUB_API_URL } from './github.ts';
 
 // Environment variables the Publisher reads. Only `token` and `site` are for
@@ -35,7 +36,9 @@ type Env = Record<string, string | undefined>;
 
 // configFolder: where this machine's config and stored credentials live:
 // artdrop/ under XDG_CONFIG_HOME when that is set, on every OS, else in the
-// OS's usual place for a program's config (the one `conf` uses by default).
+// OS's usual place for a program's config. It is worked out here, not left to
+// `conf`: the token files go there too, `conf` would name it artdrop-nodejs, and
+// it follows XDG_CONFIG_HOME on Linux only.
 export function configFolder(env: Env = process.env): string {
 	if (env.XDG_CONFIG_HOME) return join(env.XDG_CONFIG_HOME, 'artdrop');
 	const home = env.HOME || homedir();
@@ -46,6 +49,9 @@ export function configFolder(env: Env = process.env): string {
 
 // --- Sites -----------------------------------------------------------------------
 
+// A repository on GitHub.
+export type GitHubRepo = Pick<SiteTarget, 'owner' | 'repo'>;
+
 // What the Publisher needs to know of a Site: the repo and branch it writes
 // Artifacts into. The rest, the Site declares itself.
 export interface SiteTarget {
@@ -54,7 +60,7 @@ export interface SiteTarget {
 	branch: string;
 }
 
-// The Site config, as stored (config.json in configFolder). It holds no secret.
+// The Publisher config, as stored (config.json in configFolder). It holds no secret.
 export interface Sites {
 	// The Site a command targets when none is named.
 	default?: string;
@@ -63,7 +69,21 @@ export interface Sites {
 
 // isSiteName: a Site's name has the format of a Named Link's.
 export const isSiteName = isNamedFormat;
-export const SITE_NAME_RULE = 'use lowercase letters, digits and single hyphens';
+export const SITE_NAME_RULE = NAMED_FORMAT_RULE;
+// The rules of a Site's two other answers: parseRepo's, and a branch's.
+export const REPO_RULE = 'give it as owner/repo';
+export const BRANCH_RULE = 'a branch has a name';
+
+// configuredSite: the Site of that name; undefined if there is none.
+export function configuredSite({ sites }: Sites, name: string): SiteTarget | undefined {
+	return Object.hasOwn(sites, name) ? sites[name] : undefined;
+}
+
+// defaultBranch: the branch of a Site when setup is given none: the one it
+// already has, or main for a new Site.
+export function defaultBranch(sites: Sites, name: string): string {
+	return configuredSite(sites, name)?.branch ?? 'main';
+}
 
 // An owner or a repo as GitHub names them: one path segment of its API's URLs.
 const GITHUB_NAME = /^(?!\.{1,2}$)[\w.-]+$/;
@@ -83,9 +103,9 @@ export function loadSites(env: Env = process.env): Sites {
 	try {
 		stored = siteStore(env).store;
 	} catch (e) {
-		throw new Failure('config', `can't read the Site config ${configFile(env)}: ${(e as Error).message}`);
+		throw new Failure('config', `can't read the Publisher config ${configFile(env)}: ${(e as Error).message}`);
 	}
-	const malformed = (why: string) => new Failure('config', `malformed Site config ${configFile(env)}: ${why}`);
+	const malformed = (why: string) => new Failure('config', `malformed Publisher config ${configFile(env)}: ${why}`);
 	const { default: byDefault, sites = {} } = stored;
 	if (byDefault !== undefined && typeof byDefault !== 'string') throw malformed('"default" must be the name of a Site');
 	if (!isObject(sites)) throw malformed('"sites" must be an object');
@@ -106,12 +126,8 @@ export function saveSites({ default: byDefault, sites }: Sites, env: Env = proce
 	try {
 		siteStore(env).store = { ...(byDefault === undefined ? {} : { default: byDefault }), sites };
 	} catch (e) {
-		throw new Failure('filesystem', `can't write the Site config ${configFile(env)}: ${(e as Error).message}`);
+		throw new Failure('filesystem', `can't write the Publisher config ${configFile(env)}: ${(e as Error).message}`);
 	}
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-	return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 function isGitHubName(v: unknown): v is string {
@@ -119,7 +135,7 @@ function isGitHubName(v: unknown): v is string {
 }
 
 // parseRepo: a repository written owner/repo; undefined if it isn't one.
-export function parseRepo(text: string): Pick<SiteTarget, 'owner' | 'repo'> | undefined {
+export function parseRepo(text: string): GitHubRepo | undefined {
 	const [owner, repo, ...rest] = text.split('/');
 	return isGitHubName(owner) && isGitHubName(repo) && rest.length === 0 ? { owner, repo } : undefined;
 }
@@ -210,12 +226,6 @@ function testKeyring(v?: string): 'unavailable' | { file: string } | undefined {
 	return { file };
 }
 
-// A token and where it came from, for a person to read.
-export interface FoundToken {
-	token: string;
-	source: string;
-}
-
 // isToken: whether the text can be a token. Anything else can't go in a
 // request header, and the error would quote it.
 export function isToken(text: string): boolean {
@@ -238,8 +248,13 @@ export async function findToken(site: string, env: Env = process.env): Promise<F
 	return found;
 }
 
+// tokenFromEnv: the token in the environment variable; undefined if it holds none.
+export function tokenFromEnv(env: Env = process.env): string | undefined {
+	return env[ENV.token]?.trim() || undefined;
+}
+
 async function anyToken(site: string, env: Env): Promise<FoundToken | undefined> {
-	const fromEnv = env[ENV.token]?.trim();
+	const fromEnv = tokenFromEnv(env);
 	if (fromEnv) return { token: fromEnv, source: `the ${ENV.token} environment variable` };
 	const store = credentials(env);
 	const stored = (await store.read({ site })) ?? (await store.read('shared'));

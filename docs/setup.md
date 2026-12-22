@@ -43,11 +43,11 @@ artdrop setup --site main --repo your-name/your-site --token-stdin < token.txt
 - `--shared-token`: use one token for every Site instead of one per Site. This Site's own stored token is removed.
 - Without `--token-stdin`, it keeps the token already found on the machine, `gh`'s included, and fails if there is none.
 
-A command targets the Site given with `--site <name>`, else the one in `ARTDROP_SITE`, else the default (`targetSite` in `src/config.ts`). `setup` itself ignores `ARTDROP_SITE`.
+Which Site a command targets is `targetSite` in `src/config.ts`, and which token it uses is `foundToken` there; `artdrop status` shows both for every Site. `setup` itself ignores `ARTDROP_SITE`. Don't rely on `gh`'s own token, the last one looked for: it is broader than this one.
 
-The token is looked up in the order `foundToken` in `src/config.ts` gives. One stored for a Site beats the one shared by every Site, `ARTDROP_GITHUB_TOKEN` beats both, and `gh`'s own token is a fallback only: it is broader than this one.
+The Sites (`config.json`) and the stored tokens live in one folder: `~/.config/artdrop` by default on Linux (`configFolder` in `src/config.ts` says where elsewhere). Tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, readable by you only; one that other users can read is refused.
 
-The Sites (`config.json`) and the stored tokens live in one folder: `artdrop/` under `XDG_CONFIG_HOME` when that is set, else the OS's usual place (`configFolder` in `src/config.ts`; `~/.config/artdrop` on Linux). Tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, readable by you only; one that other users can read is refused.
+A token saved while there is no keyring (over SSH to a desktop, say) goes to a file, and an older one in the keyring still wins once the keyring is back.
 
 ## 4. Check it works
 

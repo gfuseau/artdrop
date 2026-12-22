@@ -6,11 +6,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { configFolder, ENV, saveSites } from '../src/config.ts';
+import { configFolder, saveSites } from '../src/config.ts';
 import type { FakeRepo } from './fake-github.ts';
-import { type CliResult, linkFor, publishedSlug, siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
+import { type CliResult, linkFor, NO_ENV_TOKEN, publishedSlug, siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
 
-const NO_ENV_TOKEN = { [ENV.token]: '' };
 const REPO = 'your-name/your-site';
 
 // freshMachine: the environment of a machine with no Site and no token.
@@ -233,6 +232,6 @@ test('setup: a malformed config is named, exits 2 and stores no token', async (t
 	saveSites({ sites: { 'Not A Name': siteOf(w.fake) } }, w.env);
 	const r = await w.run(['setup', '--site', 'blog', '--repo', REPO, '--token-stdin'], { stdin: w.fake.token });
 	assert.equal(r.code, 2);
-	assert.match(r.stderr, /malformed Site config/);
+	assert.match(r.stderr, /malformed Publisher config/);
 	assert.ok(!existsSync(tokenFile(w, 'site-blog')));
 });

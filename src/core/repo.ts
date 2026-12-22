@@ -36,6 +36,18 @@ export interface FolderEntry {
 	id: string;
 }
 
+// What a new commit changes: one Artifact's folder, and files at the repo's root.
+export interface FolderChange {
+	folder: string;
+	// The files the folder will hold, exactly.
+	files: readonly InputFile[];
+	// Added or replaced too, their paths from the repo's root.
+	rootFiles?: readonly InputFile[];
+	// What listFiles says the folder holds at the commit built on, for a caller
+	// that already asked.
+	remote?: readonly RemoteFile[];
+}
+
 export interface DeployRun {
 	id: number;
 	// The commit it deploys (the whole Site as of that commit).
@@ -63,17 +75,10 @@ export interface Repo {
 	// The same files with their exact bytes, each downloaded.
 	readFolder(tree: string, folder: string): Promise<InputFile[]>;
 	// Creates (without moving any branch) a commit on `base` whose tree is
-	// base's with `folder` holding exactly these files: files the folder had
-	// that are not among them are removed (none at all removes the folder).
-	// `rootFiles` are added or replaced too, their paths from the repo's root.
-	// `remote` is what listFiles says the folder holds at `base`, for a caller
-	// that already asked: files unchanged since are kept, not uploaded again.
-	// Returns its sha.
-	createCommit(
-		base: Head,
-		change: { folder: string; files: readonly InputFile[]; rootFiles?: readonly InputFile[]; remote?: readonly RemoteFile[] },
-		message: string,
-	): Promise<string>;
+	// base's with that change: files the folder had that are not among its new
+	// ones are removed (none at all removes the folder), and files unchanged
+	// since `base` are kept, not uploaded again. Returns its sha.
+	createCommit(base: Head, change: FolderChange, message: string): Promise<string>;
 	// Moves the target branch to `commit` without forcing: GitHub refuses unless
 	// it is a fast forward, so the branch only moves if nobody moved it since.
 	moveBranch(commit: string): Promise<void>;

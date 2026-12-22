@@ -17,7 +17,7 @@ All work in this repo goes through a PR with a merge commit. Review judgement ca
 | Compile the npm package into `dist/` | `pnpm run build` |
 | Check the package as users get it (packed, installed, run from `node_modules`), on the pinned Node and on Node 22 | `pnpm run build && pnpm run smoke && mise exec node@22 -- pnpm run smoke` |
 | Install `artdrop` on a machine (npm, `npx`, or from this checkout) | `README.md`, Install |
-| Workflows, after editing `.github/workflows/` | `mise exec -- actionlint` |
+| Workflows, after editing `.github/workflows/` | `mise x actionlint@1.7.12 -- actionlint` |
 
 ## Agent skills
 

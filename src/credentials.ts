@@ -2,10 +2,10 @@
 // and one shared by every Site. A token lives in the OS keyring, or, where
 // there is none (a headless server), in a file only the user can read.
 
-import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Failure } from './core/failures.ts';
+import { replaceFile } from './replace-file.ts';
 
 // The service name of every entry in the OS keyring.
 const SERVICE = 'artdrop';
@@ -20,9 +20,15 @@ export interface CredentialOptions {
 	testKeyring?: 'unavailable' | { file: string };
 }
 
+// A token and where it came from, for a person to read.
+export interface FoundToken {
+	token: string;
+	source: string;
+}
+
 export interface CredentialStore {
-	// The owner's token and where it is, for a person to read; undefined if none is stored.
-	read(owner: Owner): Promise<{ token: string; source: string } | undefined>;
+	// The owner's token; undefined if none is stored.
+	read(owner: Owner): Promise<FoundToken | undefined>;
 	// Stores the owner's token in place of any before; says where, as `source` does.
 	write(owner: Owner, token: string): Promise<string>;
 	// Removes the owner's token wherever it is stored.
@@ -149,18 +155,13 @@ async function readTokenFile(file: string): Promise<string | undefined> {
 	}
 }
 
-// writeTokenFile: the token in a mode 600 file, in a mode 700 folder. It is
-// written beside the file, then renamed over it: the file is never half
-// written, and the mode of the one before doesn't stay.
+// writeTokenFile: the token in a mode 600 file, in a mode 700 folder.
 async function writeTokenFile(folder: string, file: string, token: string): Promise<void> {
-	const draft = `${file}.${randomUUID()}`;
 	try {
 		await mkdir(folder, { recursive: true, mode: 0o700 });
 		await chmod(folder, 0o700);
-		await writeFile(draft, `${token}\n`, { mode: 0o600, flag: 'wx' });
-		await rename(draft, file);
+		await replaceFile(file, `${token}\n`, 0o600);
 	} catch (e) {
-		await rm(draft, { force: true });
 		throw new Failure('filesystem', `can't write ${file}: ${(e as Error).message}`);
 	}
 }

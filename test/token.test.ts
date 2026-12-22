@@ -8,12 +8,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { configFolder, ENV, saveSites } from '../src/config.ts';
+import { configFolder, saveSites } from '../src/config.ts';
 import type { FakeRepo } from './fake-github.ts';
-import { linkFor, publishedSlug, siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
-
-// No token variable: only stored tokens and `gh` are left.
-const NO_ENV_TOKEN = { [ENV.token]: '' };
+import { linkFor, NO_ENV_TOKEN, publishedSlug, siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
 
 // fakeGh: a PATH with a `gh` that prints this token for `gh auth token`.
 function fakeGh(w: World, token: string): Record<string, string> {

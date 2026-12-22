@@ -7,10 +7,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { configFolder, ENV, saveSites } from '../src/config.ts';
-import type { ChangeMode, FakeRepo } from './fake-github.ts';
-import { siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
-
-const NO_ENV_TOKEN = { [ENV.token]: '' };
+import type { ChangeMode } from './fake-github.ts';
+import { addPublicSite, NO_ENV_TOKEN, siteOf, withKeyring, world, writeTokenFile } from './helpers.ts';
 
 // The steps of a report, in order, for the fake's default repo.
 const STEPS = ['read the repository', 'read the branch main', 'read site.config.json', 'list the runs of site.yml', 'write a blob'];
@@ -18,13 +16,6 @@ const STEPS = ['read the repository', 'read the branch main', 'read site.config.
 // outcomes: each step of a one-Site report as 'ok', 'FAIL' or 'skip'.
 function outcomes(stdout: string): string[] {
 	return [...stdout.matchAll(/^  (ok|FAIL|skip) /gm)].map((m) => m[1]!);
-}
-
-// addPublicSite: a second Site, 'public', in a public repo with its own token.
-function addPublicSite(w: World): FakeRepo {
-	const repo = w.fake.addRepo({ owner: 'your-org', repo: 'public-site', private: false, token: 'public-token-for-tests', branch: 'live' });
-	saveSites({ default: 'main', sites: { main: siteOf(w.fake), public: siteOf(repo) } }, w.env);
-	return repo;
 }
 
 test('status: a good token passes every check, the report says where it came from, and nothing moves', async (t) => {
@@ -107,7 +98,7 @@ test('status: with no token anywhere, it says where to put one, asks GitHub noth
 
 test('status: without --site it checks every Site with its own token, and one failing stops no other', async (t) => {
 	const w = await world(t);
-	const repo = addPublicSite(w);
+	const repo = addPublicSite(w, { token: 'public-token-for-tests' });
 	w.fake.changeMode = { kind: 'noActions' };
 	const keyring = withKeyring(w, { 'site:main': w.fake.token });
 	const file = writeTokenFile(w, 'site-public', repo.token);
@@ -125,7 +116,7 @@ test('status: without --site it checks every Site with its own token, and one fa
 
 test('status: --site, else ARTDROP_SITE, picks one Site and asks nothing of the others', async (t) => {
 	const w = await world(t);
-	const repo = addPublicSite(w);
+	const repo = addPublicSite(w, { token: 'public-token-for-tests' });
 	const byEnv = await w.run(['status'], { env: { ARTDROP_SITE: 'public', [ENV.token]: repo.token } });
 	assert.equal(byEnv.code, 0, byEnv.stdout);
 	assert.deepEqual(w.fake.requestsTo(w.fake), []);
@@ -151,7 +142,7 @@ test('status: an unknown Site, or none configured, exits 2, points at artdrop se
 
 test('status: a public repository gets a notice that its Links can be found on GitHub; a private one gets none', async (t) => {
 	const w = await world(t);
-	const repo = addPublicSite(w);
+	const repo = addPublicSite(w, { token: 'public-token-for-tests' });
 	const env = { [ENV.token]: repo.token };
 	const r = await w.run(['status', '--site', 'public'], { env });
 	assert.equal(r.code, 0, r.stdout);
@@ -163,7 +154,7 @@ test('status: a public repository gets a notice that its Links can be found on G
 
 test('publish, update and delete work on a public repository without the notice', async (t) => {
 	const w = await world(t);
-	const repo = addPublicSite(w);
+	const repo = addPublicSite(w, { token: 'public-token-for-tests' });
 	const env = { [ENV.token]: repo.token, ARTDROP_SITE: 'public' };
 	const page = w.makeHtml();
 	for (const args of [['publish', page, 'poster'], ['update', 'poster', w.makeHtml('page.html', 'Changed')], ['delete', 'poster']]) {

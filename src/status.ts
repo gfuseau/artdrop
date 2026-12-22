@@ -2,9 +2,11 @@
 // print: where its token comes from, what that token can do (core/status.ts)
 // and whether its repository is public.
 
-import { type FoundToken, foundToken, loadConfig, loadSites, type SiteTarget } from './config.ts';
+import { foundToken, loadConfig, loadSites, type SiteTarget } from './config.ts';
 import { Failure, GitHubFailure } from './core/failures.ts';
+import { SITE_CONFIG_PATH } from './core/site.ts';
 import { type Check, checkSite, PERMISSIONS, type SiteStatus, uncheckedStatus } from './core/status.ts';
+import type { FoundToken } from './credentials.ts';
 import { GitHub } from './github.ts';
 
 export interface SiteReport extends SiteTarget, SiteStatus {
@@ -43,7 +45,7 @@ export function reportLines(r: SiteReport): string[] {
 	const labels = {
 		repository: `read the repository${r.visibility ? `: ${r.visibility}` : ''}`,
 		branch: `read the branch ${r.branch}`,
-		'site-config': 'read site.config.json',
+		'site-config': `read ${SITE_CONFIG_PATH}`,
 		'deploy-runs': `list the runs of ${r.deployWorkflow ?? 'the deploy workflow'}`,
 		write: 'write a blob (nothing is published)',
 	};

@@ -7,25 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { configFolder, ENV, saveSites } from '../src/config.ts';
-import type { FakeRepo } from './fake-github.ts';
-import { publishedSlug, siteOf, type World, world } from './helpers.ts';
-
-const PUBLIC_LINK_BASE = 'https://public.example';
-
-// addPublicSite: a second Site, 'public', in a public repo with a branch and a
-// Link base of its own. It shares the default Site's token.
-function addPublicSite(w: World, branch = 'live'): FakeRepo {
-	const repo = w.fake.addRepo({
-		owner: 'your-org',
-		repo: 'public-site',
-		private: false,
-		token: w.fake.token,
-		branch,
-		site: { linkBase: PUBLIC_LINK_BASE, artifactFolder: 'pages', deployWorkflow: 'deploy.yml' },
-	});
-	saveSites({ default: 'main', sites: { main: siteOf(w.fake), public: siteOf(repo) } }, w.env);
-	return repo;
-}
+import { addPublicSite, PUBLIC_LINK_BASE, publishedSlug, siteOf, type World, world } from './helpers.ts';
 
 // Every command that targets a Site, on an Artifact 'poster' both Sites have.
 const COMMANDS: [name: string, args: (w: World) => string[]][] = [
@@ -146,7 +128,7 @@ test('sites: with Sites but no default, a command that names none exits 2 and li
 
 test('sites: a change lands on the branch the Site names, whatever characters it has', async (t) => {
 	const w = await world(t);
-	const repo = addPublicSite(w, 'publish/site#1');
+	const repo = addPublicSite(w, { branch: 'publish/site#1' });
 	const before = repo.head();
 	const r = await w.run(['publish', w.makeHtml(), 'poster', '--site', 'public']);
 	assert.equal(r.code, 0, r.stderr);

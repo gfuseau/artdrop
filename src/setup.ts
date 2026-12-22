@@ -4,7 +4,11 @@
 // Everything is checked before anything is saved.
 
 import { text } from 'node:stream/consumers';
-import { credentials, ENV, findToken, type FoundToken, isSiteName, isToken, loadSites, parseRepo, saveSites, type Sites, SITE_NAME_RULE } from './config.ts';
+import {
+	BRANCH_RULE, credentials, defaultBranch, ENV, findToken, type GitHubRepo, isSiteName, isToken, loadSites, parseRepo, REPO_RULE, saveSites,
+	SITE_NAME_RULE, type Sites, tokenFromEnv,
+} from './config.ts';
+import type { FoundToken } from './credentials.ts';
 import { reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
 
@@ -19,8 +23,7 @@ export interface SetupFlags {
 
 export interface Answers {
 	site: string;
-	// owner/repo
-	repo: string;
+	repo: GitHubRepo;
 	branch: string;
 	// Make it the default Site; the first Site becomes it anyway.
 	makeDefault: boolean;
@@ -47,10 +50,11 @@ export async function setup(flags: SetupFlags): Promise<SetupResult | undefined>
 
 // answersGiven: the answers the options and stdin hold, each one checked.
 async function answersGiven(flags: SetupFlags): Promise<Partial<Answers>> {
-	const { site, repo, branch } = flags;
+	const { site, branch } = flags;
+	const repo = flags.repo === undefined ? undefined : parseRepo(flags.repo);
 	if (site !== undefined && !isSiteName(site)) throw new UsageError(`--site: '${site}' is not a valid Site name: ${SITE_NAME_RULE}`);
-	if (repo !== undefined && !parseRepo(repo)) throw new UsageError(`--repo: '${repo}' is not a GitHub repository: give it as owner/repo`);
-	if (branch === '') throw new UsageError('--branch: a branch has a name');
+	if (flags.repo !== undefined && !repo) throw new UsageError(`--repo: '${flags.repo}' is not a GitHub repository: ${REPO_RULE}`);
+	if (branch === '') throw new UsageError(`--branch: ${BRANCH_RULE}`);
 	return { site, repo, branch, makeDefault: flags.default, shared: flags['shared-token'], token: flags['token-stdin'] ? await tokenFromStdin() : undefined };
 }
 
@@ -62,14 +66,13 @@ async function tokenFromStdin(): Promise<string> {
 	return token;
 }
 
-// complete: the answers with nobody to ask. A configured Site keeps its branch.
-function complete({ site, repo, branch, makeDefault = false, shared = false, token }: Partial<Answers>, { sites }: Sites): Answers {
+// complete: the answers with nobody to ask.
+function complete({ site, repo, branch, makeDefault = false, shared = false, token }: Partial<Answers>, sites: Sites): Answers {
 	if (site === undefined || repo === undefined) {
 		const missing = [site === undefined && '--site', repo === undefined && '--repo'].filter(Boolean).join(' and ');
 		throw new UsageError(`${missing} missing: give it as an option, or run 'artdrop setup' in a terminal to be asked`);
 	}
-	const before = Object.hasOwn(sites, site) ? sites[site] : undefined;
-	return { site, repo, branch: branch ?? before?.branch ?? 'main', makeDefault, shared, token };
+	return { site, repo, branch: branch ?? defaultBranch(sites, site), makeDefault, shared, token };
 }
 
 async function save({ site, repo, branch, makeDefault, shared, token }: Answers): Promise<SetupResult> {
@@ -84,9 +87,9 @@ async function save({ site, repo, branch, makeDefault, shared, token }: Answers)
 	}
 	const saved = loadSites();
 	const hasDefault = saved.default !== undefined && Object.hasOwn(saved.sites, saved.default);
-	saveSites({ default: makeDefault || !hasDefault ? site : saved.default, sites: { ...saved.sites, [site]: { ...parseRepo(repo)!, branch } } });
+	saveSites({ default: makeDefault || !hasDefault ? site : saved.default, sites: { ...saved.sites, [site]: { ...repo, branch } } });
 	// The Site's own token would be used before the shared one.
 	if (shared) await store.remove({ site });
-	const warnings = given && process.env[ENV.token]?.trim() ? [`${ENV.token} is set: commands use it, not the token just stored`] : [];
+	const warnings = given && tokenFromEnv() ? [`${ENV.token} is set: commands use it, not the token just stored`] : [];
 	return { report: await reportOn(site, given), warnings };
 }

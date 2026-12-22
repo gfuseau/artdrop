@@ -26,6 +26,9 @@ export function linkFor(slug: string): string {
 	return `${SITE.linkBase}/${slug}/`;
 }
 
+// Where an Artifact's page is in the Site's repo.
+export const indexOf = (slug: string) => `${SITE.artifactFolder}/${slug}/index.html`;
+
 // A page that passes every publish check for the Artifact at `link`. Tests
 // change one thing in it to see one warning.
 export function goodPage(link: string): string {
@@ -82,10 +85,30 @@ export interface World {
 	makeFolder(name?: string): string;
 }
 
-// siteOf: a repo of the fake GitHub as the Site config names it.
+// siteOf: a repo of the fake GitHub as the Publisher config names it.
 export function siteOf(repo: FakeRepo): SiteTarget {
 	return { owner: repo.owner, repo: repo.repo, branch: repo.branch };
 }
+
+export const PUBLIC_LINK_BASE = 'https://public.example';
+
+// addPublicSite: a second Site, 'public', in a public repo with a Link base of
+// its own. It shares the default Site's token unless it is given one.
+export function addPublicSite(w: World, { branch = 'live', token = w.fake.token } = {}): FakeRepo {
+	const repo = w.fake.addRepo({
+		owner: 'your-org',
+		repo: 'public-site',
+		private: false,
+		token,
+		branch,
+		site: { linkBase: PUBLIC_LINK_BASE, artifactFolder: 'pages', deployWorkflow: 'deploy.yml' },
+	});
+	saveSites({ default: 'main', sites: { main: siteOf(w.fake), public: siteOf(repo) } }, w.env);
+	return repo;
+}
+
+// No token variable: only stored tokens and `gh` are left.
+export const NO_ENV_TOKEN = { [ENV.token]: '' };
 
 // The two fixtures below spell out where the credential store keeps tokens (its
 // file and account names), as an independent oracle of src/credentials.ts.
@@ -111,7 +134,7 @@ export function withKeyring(w: World, tokens: Record<string, string>): Record<st
 
 // world: a fresh fake GitHub seeded with the Site, a scratch folder and an
 // environment that can only reach the fake: the token and base URL point at
-// it, HOME holds only the Site config (the fake's default repo as the default
+// it, HOME holds only the Publisher config (the fake's default repo as the default
 // Site, 'main'), the OS keyring counts as unavailable, and PATH holds no `gh`.
 // Torn down after the test.
 export async function world(t: TestContext): Promise<World> {

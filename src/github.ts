@@ -5,7 +5,7 @@
 import { isRegularFile, isUnchanged } from './core/blob.ts';
 import { Failure, GitHubFailure } from './core/failures.ts';
 import { type Manifest, MANIFEST_PATH, parseManifest } from './core/manifest.ts';
-import type { DeployRun, FolderEntry, Head, InputFile, RemoteFile, Repo } from './core/repo.ts';
+import type { DeployRun, FolderChange, FolderEntry, Head, InputFile, RemoteFile, Repo } from './core/repo.ts';
 import { parseSiteConfig, SITE_CONFIG_PATH, type SiteConfig } from './core/site.ts';
 
 export const GITHUB_API_URL = 'https://api.github.com';
@@ -111,11 +111,7 @@ export class GitHub implements Repo {
 		});
 	}
 
-	async createCommit(
-		base: Head,
-		change: { folder: string; files: readonly InputFile[]; rootFiles?: readonly InputFile[]; remote?: readonly RemoteFile[] },
-		message: string,
-	): Promise<string> {
+	async createCommit(base: Head, change: FolderChange, message: string): Promise<string> {
 		const { folder, files, rootFiles = [] } = change;
 		const remote = change.remote ?? (await this.listFiles(base.tree, folder));
 		const byPath = new Map(remote.map((r) => [r.path, r]));

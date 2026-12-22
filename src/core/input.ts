@@ -36,9 +36,9 @@ export function refuseSensitiveName(path: string, shown = path): void {
 	throw new Failure('refused', `refusing ${shown}: a file with this name usually holds a secret, and would stay in the Site's git history`);
 }
 
-// checkNames: refuses the first file named like a secret, naming it. Its origin
+// refuseSensitiveFiles: refuses the first file named like a secret, naming it. Its origin
 // counts too: a single file is published as index.html whatever its name was.
-export function checkNames(files: readonly InputFile[]): void {
+export function refuseSensitiveFiles(files: readonly InputFile[]): void {
 	for (const { path, origin = path } of files) {
 		refuseSensitiveName(path, origin);
 		refuseSensitiveName(origin);

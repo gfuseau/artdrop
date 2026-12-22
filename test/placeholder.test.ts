@@ -7,9 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ENV } from '../src/config.ts';
 import { SITE_CONFIG_FILE } from './fake-github.ts';
-import { MAX_FILE_BYTES, SITE, goodPage, linkFor, publishedSlug, world } from './helpers.ts';
-
-const indexOf = (slug: string) => `${SITE.artifactFolder}/${slug}/index.html`;
+import { MAX_FILE_BYTES, SITE, goodPage, indexOf, linkFor, publishedSlug, world } from './helpers.ts';
 
 // A page that passes every check, og:image included, for the Artifact at `link`.
 const pageWithImage = (link: string) => goodPage(link).replace('</head>', `<meta property="og:image" content="${link}og.jpg"></head>`);

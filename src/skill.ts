@@ -1,11 +1,11 @@
 // `artdrop skill install`: copies the agent skill bundled with this Publisher
 // into a folder agents read skills from. It needs no Site and no token.
 
-import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Failure } from './core/failures.ts';
+import { replaceFile } from './replace-file.ts';
 
 // The skill's name, as its SKILL.md declares it.
 const NAME = 'artdrop';
@@ -63,17 +63,4 @@ function ifMissing(e: NodeJS.ErrnoException): undefined {
 function isThisSkill(text: string): boolean {
 	const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---\s*?(?:\n|$)/)?.[1] ?? '';
 	return frontmatter.split(/\r?\n/).some((line) => line.match(/^name:\s*(["']?)(.*?)\1\s*$/)?.[2] === NAME);
-}
-
-// replaceFile: writes a new file, then moves it into place, so the file is
-// whole at any moment and a symlink there is replaced instead of followed.
-async function replaceFile(path: string, content: Uint8Array): Promise<void> {
-	const temp = `${path}.${randomBytes(4).toString('hex')}.tmp`;
-	try {
-		await writeFile(temp, content, { flag: 'wx' });
-		await rename(temp, path);
-	} catch (e) {
-		await rm(temp, { force: true });
-		throw e;
-	}
 }

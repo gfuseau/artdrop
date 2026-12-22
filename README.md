@@ -25,7 +25,16 @@ cd ~ && npm install -g ./artdrop.tgz
 
 Install from outside the checkout, as here: inside it, mise's npm installs into the Node pinned for the checkout, and `artdrop` may be missing everywhere else.
 
-`npm uninstall -g artdrop` removes it. Then set up a Site and its token: [docs/setup.md](docs/setup.md).
+`npm uninstall -g artdrop` removes it.
+
+## Set up
+
+1. On GitHub, create a fine-grained token for your Site's repository only, with two permissions: Contents: **Read and write**, and Actions: **Read-only**.
+2. `artdrop setup` asks for the Site and the token, and saves them.
+3. `artdrop status` checks them again at any time, publishing nothing.
+4. `artdrop skill install` gives your agents the skill that tells them how to publish.
+
+In a checkout, [docs/setup.md](docs/setup.md) has the details, setting up from a script included.
 
 ## JSON output
 
@@ -37,7 +46,7 @@ With `--json`, every command but `setup` and `skill install` prints one JSON obj
 | `update` | `site`, `slug`, `link`, `changed` (false when the Artifact already was exactly this), `warnings` |
 | `get` | `site`, `slug`, `dir` (absolute) |
 | `delete` | `site`, `slug`, `link` |
-| `list` | `site`, `total` (every match), `rows` of `slug`, `title`, `updated` (ISO 8601); at most 20 rows without `--all` |
+| `list` | `site`, `total` (every match), `rows` of `slug`, `title`, `updated` (ISO 8601); the rows are capped without `--all` |
 | `status` | `ok`, `sites`, `warnings`; each Site has `site`, `default`, `target` (`owner`, `repo`, `branch`), `visibility` (`private`, `public`, or null when unknown), `token` (`source`, or null and an `error`), `checks` of `name`, `outcome` (`ok`, `failed`, `skipped`) and the `error` of a failed one, and `ok` |
 
 `site` is the Site's configured name. Exit codes are the same as without `--json`. A command that fails prints nothing on stdout and says why on stderr; only a `status` whose checks failed still prints its object, with `ok` false.
@@ -51,6 +60,7 @@ Node runs the TypeScript directly, with no build step: `node src/cli.ts <command
 - `src/setup.ts`, `src/setup-prompts.ts`: `artdrop setup`, saving a Site and its token, and the questions it asks in a terminal.
 - `src/status.ts`: the report of `artdrop status`, which `setup` ends with.
 - `src/skill.ts`: `artdrop skill install`, copying the agent skill in `skill/`.
+- `src/replace-file.ts`: writes a token file or a skill file whole.
 - `src/core/`: the Publisher core: operations, input rules, publish checks and the change and deploy protocols; the `Repo` port (`repo.ts`) is what the adapter implements.
 - `src/github.ts`: the GitHub adapter, the only module that talks to GitHub.
 - `src/config.ts`: the Publisher config: the named Sites and which one a command targets, token lookup, environment hooks.

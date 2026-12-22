@@ -6,6 +6,7 @@
 
 import { Failure } from './failures.ts';
 import { INDEX } from './input.ts';
+import { isObject } from './json.ts';
 import type { InputFile } from './repo.ts';
 import { artifactTitle } from './title.ts';
 
@@ -73,8 +74,4 @@ export function removeEntry(manifest: Manifest, slug: string): Manifest {
 	const rest = new Map(manifest);
 	rest.delete(slug);
 	return rest;
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-	return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
