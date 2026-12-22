@@ -1,5 +1,7 @@
 # Authoring an Artifact
 
+What a page needs to work at its Link. How it looks (layout, colours, type, dark mode) is not artdrop's to say: follow the user, their design skill, or your own judgement.
+
 The Link opens `index.html` as it is: no build step, no server. Refer to the Artifact's own files by relative paths (`photos/photo.webp`), since the page lives under `/<slug>/`, not at the root. Pin the version of anything loaded from another host.
 
 `publish` and `update` warn when one of these is missing or wrong in the `<head>`:
@@ -16,8 +18,10 @@ The Link opens `index.html` as it is: no build step, no server. Refer to the Art
 - **`{{ARTIFACT_LINK}}`**: write it as it stands. It becomes the Artifact's Link, trailing slash included, in the top-level `index.html` only.
 - A page copied with `get` holds the real Link instead. Keep it for an `update`; put the placeholder back to publish the page as a new Artifact.
 
-## Phone and themes
+## On a phone
 
-Design for 400 px wide first: text at least 16 px, thumb-sized tap targets, wide tables and code scrolling inside their own box.
+Links get opened on phones. At 400 px wide: no sideways scrolling, text at least 16 px, thumb-sized tap targets, wide tables and code scrolling inside their own box.
 
-Support light and dark: colours as variables on `:root`, overridden under `@media (prefers-color-scheme: dark)`, with `color-scheme: light dark` and an explicit `body` background.
+## Before publishing it
+
+Look at the rendered page, at phone width too, if you have a way to.
