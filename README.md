@@ -31,8 +31,10 @@ Install from outside the checkout, as here: inside it, mise's npm installs into 
 
 1. On GitHub, create a fine-grained token for your Site's repository only, with two permissions: Contents: **Read and write**, and Actions: **Read-only**.
 2. `artdrop setup` asks for the Site and the token, and saves them.
-3. `artdrop status` checks them again at any time, publishing nothing.
-4. `artdrop skill install` gives your agents the skill that tells them how to publish.
+3. `artdrop skill install` gives your agents the skill that tells them how to publish.
+4. `artdrop status` checks the Site, the token and the skill at any time, publishing nothing.
+
+`artdrop --help` lists the commands, and `artdrop <command> --help` a command's options. Run `artdrop skill install` again after updating `artdrop`: the skill is a copy, and `status` says when it is out of date.
 
 In a checkout, [docs/setup.md](docs/setup.md) has the details, setting up from a script included.
 
@@ -47,7 +49,7 @@ With `--json`, every command but `setup` and `skill install` prints one JSON obj
 | `get` | `site`, `slug`, `dir` (absolute) |
 | `delete` | `site`, `slug`, `link` |
 | `list` | `site`, `total` (every match), `rows` of `slug`, `title`, `updated` (ISO 8601), `link`; the rows are capped without `--all` |
-| `status` | `ok`, `sites`, `warnings`; each Site has `site`, `default`, `target` (`owner`, `repo`, `branch`), `visibility` (`private`, `public`, or null when unknown), `token` (`source`, or null and an `error`), `checks` of `name`, `outcome` (`ok`, `failed`, `skipped`) and the `error` of a failed one, and `ok` |
+| `status` | `ok`, `sites`, `skill`, `warnings`; each Site has `site`, `default`, `target` (`owner`, `repo`, `branch`), `visibility` (`private`, `public`, or null when unknown), `token` (`source`, or null and an `error`), `checks` of `name`, `outcome` (`ok`, `failed`, `skipped`) and the `error` of a failed one, and `ok`; `skill` has the `path` checked, its `state` (`current`, `outdated`, `missing`, `unreadable`) and an `error` when it can't be read or an install there would be refused, and never changes the outer `ok` |
 
 `site` is the Site's configured name. Exit codes are the same as without `--json`. A command that fails prints nothing on stdout and says why on stderr; only a `status` whose checks failed still prints its object, with `ok` false.
 
@@ -56,10 +58,11 @@ With `--json`, every command but `setup` and `skill install` prints one JSON obj
 Node runs the TypeScript directly, with no build step. `pnpm run sandbox <command>` tries a command against a fake GitHub (`scripts/sandbox.ts`); `node src/cli.ts <command>` is the real thing, on this machine's own Sites. Only the npm package is compiled, into the one file `dist/cli.js` (`tsdown.config.ts`).
 
 - `src/cli.ts`: the command line (arguments, output contract, exit codes).
+- `src/help.ts`: the help and usage lines, made from the commands in `src/cli.ts`.
 - `src/input-files.ts`: reads publish's and update's input from disk, or publish's from stdin.
 - `src/setup.ts`, `src/setup-prompts.ts`: `artdrop setup`, saving a Site and its token, and the questions it asks in a terminal.
 - `src/status.ts`: the report of `artdrop status`, which `setup` ends with.
-- `src/skill.ts`: `artdrop skill install`, copying the agent skill in `skill/`.
+- `src/skill.ts`: `artdrop skill install`, copying the agent skill in `skill/`, and the check of that copy in `artdrop status`.
 - `src/replace-file.ts`: writes the config, a token file or a skill file whole.
 - `src/core/`: the Publisher core: operations, input rules, publish checks and the change and deploy protocols; the `Repo` port (`repo.ts`) is what the adapter implements.
 - `src/github.ts`: the GitHub adapter, the only module that talks to GitHub.

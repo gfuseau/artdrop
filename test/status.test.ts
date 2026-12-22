@@ -3,7 +3,7 @@
 // publishes nothing: its one write is a blob no commit holds.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { configFolder, ENV, saveSites } from '../src/config.ts';
@@ -170,4 +170,75 @@ test('status: it changes nothing in the config', async (t) => {
 	const before = readFileSync(file, 'utf8');
 	assert.equal((await w.run(['status'])).code, 0);
 	assert.equal(readFileSync(file, 'utf8'), before);
+});
+
+test('status: the agent skill in ~/.agents/skills/artdrop is up to date once installed, and out of date once a file of it differs or is gone, which skill install repairs', async (t) => {
+	const w = await world(t);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	const missing = await w.run(['status']);
+	assert.equal(missing.code, 0, missing.stderr);
+	assert.equal(missing.stderr, '');
+	assert.equal(missing.lastLine, `agent skill: not in ${folder} ('artdrop skill install' puts it there)`);
+
+	for (const spoil of [
+		() => writeFileSync(join(folder, 'SKILL.md'), '---\nname: artdrop\n---\nolder\n'),
+		() => writeFileSync(join(folder, 'authoring.md'), 'older\n'),
+		() => rmSync(join(folder, 'media.md')),
+	]) {
+		assert.equal((await w.run(['skill', 'install'])).code, 0);
+		writeFileSync(join(folder, 'notes.md'), 'mine\n');
+		const current = await w.run(['status']);
+		assert.equal(current.code, 0);
+		assert.equal(current.stderr, '');
+		assert.equal(current.lastLine, `agent skill: up to date, in ${folder}`);
+
+		spoil();
+		const outdated = await w.run(['status']);
+		assert.equal(outdated.code, 0);
+		assert.equal(outdated.lastLine, `agent skill: out of date, in ${folder}`);
+		assert.equal(outdated.stderr, `artdrop: the agent skill in ${folder} is not the one this artdrop comes with: 'artdrop skill install' replaces it\n`);
+	}
+});
+
+test('status: another skill in the folder is not artdrop\'s, and one that can\'t be read is said so; neither fails the Site', async (t) => {
+	const w = await world(t);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, 'SKILL.md'), '---\nname: other\n---\n');
+	const other = await w.run(['status']);
+	assert.equal(other.code, 0);
+	assert.match(other.lastLine, /^agent skill: not installed: .* holds something other than the artdrop skill: .*--force/);
+
+	rmSync(join(folder, 'SKILL.md'));
+	mkdirSync(join(folder, 'SKILL.md'));
+	const unreadable = await w.run(['status']);
+	assert.equal(unreadable.code, 0);
+	assert.match(unreadable.lastLine, /^agent skill: can't be checked: /);
+});
+
+test('status: an outdated or dangling symlink says to remove it, since skill install refuses one', async (t) => {
+	const w = await world(t);
+	const skills = join(w.home, '.agents', 'skills');
+	const link = join(skills, 'artdrop');
+	const copy = join(w.dir, 'copy');
+	mkdirSync(skills, { recursive: true });
+	symlinkSync(copy, link);
+	const dangling = await w.run(['status']);
+	assert.equal(dangling.code, 0);
+	assert.match(dangling.lastLine, /^agent skill: not installed: .* is a symlink: remove it first/);
+
+	mkdirSync(copy);
+	writeFileSync(join(copy, 'SKILL.md'), '---\nname: artdrop\n---\nolder\n');
+	const outdated = await w.run(['status']);
+	assert.equal(outdated.code, 0);
+	assert.match(outdated.lastLine, /^agent skill: out of date/);
+	assert.match(outdated.stderr, /is a symlink: remove it first/);
+	assert.doesNotMatch(outdated.stderr, /replaces it/);
+});
+
+test('status: the path of the agent skill is absolute even when HOME is not', async (t) => {
+	const w = await world(t);
+	const r = await w.run(['status', '--json'], { env: { HOME: 'here', XDG_CONFIG_HOME: join(w.home, '.config') } });
+	assert.equal(r.code, 0, r.stderr);
+	assert.equal(JSON.parse(r.stdout).skill.path, join(w.cwd, 'here', '.agents', 'skills', 'artdrop'));
 });

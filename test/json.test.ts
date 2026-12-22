@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ENV, saveSites } from '../src/config.ts';
@@ -192,10 +192,41 @@ test('status --json: each Site with its target, visibility, token source and che
 				ok: true,
 			},
 		],
+		skill: { path: join(w.home, '.agents', 'skills', 'artdrop'), state: 'missing' },
 	});
 	assert.equal(warnings.length, 1);
 	assert.match(warnings[0]!, /^the Site 'public' is in a public repository/);
 	assert.ok(!r.stdout.includes(w.fake.token) && !r.stdout.includes(repo.token));
+});
+
+test('status --json: an outdated agent skill is a warning, and the object stays ok', async (t) => {
+	const w = await world(t);
+	const path = join(w.home, '.agents', 'skills', 'artdrop');
+	mkdirSync(path, { recursive: true });
+	writeFileSync(join(path, 'SKILL.md'), '---\nname: artdrop\n---\nolder\n');
+	const r = await w.run(['status', '--json']);
+	assert.equal(r.code, 0);
+	assert.equal(r.stderr, '');
+	const { ok, skill, warnings } = parsed(r) as { ok: boolean; skill: object; warnings: string[] };
+	assert.equal(ok, true);
+	assert.deepEqual(skill, { path, state: 'outdated' });
+	assert.equal(warnings.length, 1);
+	assert.match(warnings[0]!, /artdrop skill install/);
+});
+
+test('status --json: an agent skill that can\'t be read gives its error, no warning, and the object stays ok', async (t) => {
+	const w = await world(t);
+	const path = join(w.home, '.agents', 'skills', 'artdrop');
+	mkdirSync(join(path, 'SKILL.md'), { recursive: true });
+	const r = await w.run(['status', '--json']);
+	assert.equal(r.code, 0);
+	assert.equal(r.stderr, '');
+	const { ok, skill, warnings } = parsed(r) as { ok: boolean; skill: { path: string; state: string; error: string }; warnings: string[] };
+	assert.equal(ok, true);
+	assert.equal(skill.path, path);
+	assert.equal(skill.state, 'unreadable');
+	assert.match(skill.error, /EISDIR/);
+	assert.deepEqual(warnings, []);
 });
 
 test('status --json: a failed check still prints the object, not ok, with why and what to fix, and exits 1', async (t) => {

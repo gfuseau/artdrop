@@ -8,6 +8,7 @@
 //   artdrop status
 //   artdrop setup
 //   artdrop skill install
+// `artdrop`, `artdrop --help` and `artdrop <command> --help` print the help (help.ts).
 // Each but the last takes --site <name>: the Site it targets (config.ts, targetSite), or
 // for setup the one it saves. None takes a token (refuseToken).
 // Parses arguments, reads the input files, calls the Publisher core and prints
@@ -28,9 +29,10 @@ import { slugSource } from './core/names.ts';
 import { type Context, get, publish, remove, update } from './core/publisher.ts';
 import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
+import { commandHelp, type Described, HELP_OPTION, mainHelp, type Option, usageOf } from './help.ts';
 import { readInput, readStdin } from './input-files.ts';
 import { setup, type SetupFlags } from './setup.ts';
-import { installSkill } from './skill.ts';
+import { checkSkill, installSkill, skillJson, skillLine, skillNotice, type SkillReport } from './skill.ts';
 import { publicNotice, reportJson, reportLines, reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
 
@@ -44,13 +46,10 @@ export const EXIT = {
 	unexpected: 1,
 } as const;
 
-interface Command {
-	// Positional arguments, as shown in the usage line.
-	usage: string;
+// Its description is what the help and the usage lines are made of.
+interface Command extends Described {
 	minArgs: number;
 	maxArgs: number;
-	// The command's own options (none by default).
-	options?: ParseArgsOptionsConfig;
 	run(args: string[], flags: Record<string, unknown>): Promise<Result>;
 }
 
@@ -65,15 +64,24 @@ interface Result {
 	code?: number;
 }
 
-// The option of every command that targets a Site.
-const SITE_OPTION = { site: { type: 'string' } } satisfies ParseArgsOptionsConfig;
-// Those of every command that also gives a `json` result.
-const OPTIONS = { ...SITE_OPTION, json: { type: 'boolean' } } satisfies ParseArgsOptionsConfig;
+// The options of every command that targets a Site and gives a `json` result.
+const OPTIONS = {
+	site: { type: 'string', value: 'name', about: 'the Site to use, instead of the default one' },
+	json: { type: 'boolean', about: 'print one JSON object instead of text' },
+} satisfies Record<string, Option>;
 
 // By name; a name of two words is a command and its subcommand.
 const COMMANDS: Record<string, Command> = {
 	publish: {
-		usage: 'publish <file|dir|-> [name] [--site <name>] [--json]',
+		args: '<file|dir|-> [name]',
+		group: 'Artifacts',
+		about: 'put a page online and print its Link',
+		details: [
+			'<file|dir|->  an HTML file, a folder with an index.html, or - for stdin',
+			'[name]        a readable Link, which others can guess (default: random)',
+			'',
+			'It waits until the page is live, usually a few minutes.',
+		],
 		minArgs: 1,
 		maxArgs: 2,
 		options: OPTIONS,
@@ -86,7 +94,16 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 	update: {
-		usage: 'update <slug> <file|dir> [--site <name>] [--json]',
+		args: '<slug> <file|dir>',
+		group: 'Artifacts',
+		about: 'replace an Artifact, keeping its Link',
+		details: [
+			"<slug>      the last part of the Artifact's Link",
+			'<file|dir>  an HTML file, or a folder with an index.html',
+			'',
+			'The new files replace all the old ones. It waits until the change is live,',
+			'usually a few minutes.',
+		],
 		minArgs: 2,
 		maxArgs: 2,
 		options: OPTIONS,
@@ -101,7 +118,13 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 	get: {
-		usage: 'get <slug> <dir> [--site <name>] [--json]',
+		args: '<slug> <dir>',
+		group: 'Artifacts',
+		about: "copy an Artifact's files to this machine",
+		details: [
+			"<slug>  the last part of the Artifact's Link",
+			'<dir>   the folder to put them in: a new or an empty one',
+		],
 		minArgs: 2,
 		maxArgs: 2,
 		options: OPTIONS,
@@ -112,7 +135,14 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 	delete: {
-		usage: 'delete <slug> [--site <name>] [--json]',
+		args: '<slug>',
+		group: 'Artifacts',
+		about: 'take an Artifact down: its Link stops working',
+		details: [
+			"<slug>  the last part of the Artifact's Link",
+			'',
+			'It asks for no confirmation, and waits until the Link is gone.',
+		],
 		minArgs: 1,
 		maxArgs: 1,
 		options: OPTIONS,
@@ -123,10 +153,15 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 	list: {
-		usage: 'list [words...] [--all] [--site <name>] [--json]',
+		args: '[words...]',
+		group: 'Artifacts',
+		about: 'list Artifacts and their Links, newest first',
+		details: [
+			'[words...]  only those whose slug or title has all these words',
+		],
 		minArgs: 0,
 		maxArgs: Infinity,
-		options: { ...OPTIONS, all: { type: 'boolean' } },
+		options: { all: { type: 'boolean', about: 'every match, not only the newest ones' }, ...OPTIONS },
 		async run(words, flags) {
 			const { site, repo } = await context(flags);
 			const { rows, total } = await listArtifacts(repo, words, flags.all === true);
@@ -138,27 +173,37 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 	status: {
-		usage: 'status [--site <name>] [--json]',
+		args: '',
+		group: 'This machine',
+		about: 'check your Sites, tokens and agent skill',
+		details: [
+			'It publishes nothing.',
+		],
 		minArgs: 0,
 		maxArgs: 0,
-		options: OPTIONS,
+		options: { ...OPTIONS, site: { ...OPTIONS.site, about: 'check only this Site, instead of every one' } },
 		async run(_args, flags) {
 			const reports: SiteReport[] = [];
 			for (const site of targetSites(flags.site as string | undefined)) reports.push(await reportOn(site));
-			return resultOf(reports, flags.json === true);
+			return resultOf(reports, flags.json === true, await checkSkill());
 		},
 	},
 	setup: {
-		usage: 'setup [--site <name>] [--repo <owner/repo>] [--branch <branch>] [--default] [--token-stdin] [--shared-token]',
+		args: '',
+		group: 'This machine',
+		about: 'add or change a Site and its GitHub token',
+		details: [
+			'In a terminal it asks for whatever the options leave out.',
+		],
 		minArgs: 0,
 		maxArgs: 0,
 		options: {
-			...SITE_OPTION,
-			repo: { type: 'string' },
-			branch: { type: 'string' },
-			default: { type: 'boolean' },
-			'token-stdin': { type: 'boolean' },
-			'shared-token': { type: 'boolean' },
+			site: { type: 'string', value: 'name', about: 'the name of the Site to add or change' },
+			repo: { type: 'string', value: 'owner/repo', about: 'its GitHub repository' },
+			branch: { type: 'string', value: 'branch', about: 'the branch it deploys from' },
+			default: { type: 'boolean', about: 'make it the default Site' },
+			'token-stdin': { type: 'boolean', about: 'read the token from stdin' },
+			'shared-token': { type: 'boolean', about: 'use one token for every Site' },
 		},
 		async run(_args, flags) {
 			const done = await setup(flags as SetupFlags);
@@ -174,10 +219,15 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 	'skill install': {
-		usage: 'skill install [--target <dir>] [--force]',
+		args: '',
+		group: 'This machine',
+		about: 'install or update the skill your agents use',
 		minArgs: 0,
 		maxArgs: 0,
-		options: { target: { type: 'string' }, force: { type: 'boolean' } },
+		options: {
+			target: { type: 'string', value: 'dir', about: "the skill's own folder, instead of ~/.agents/skills/artdrop" },
+			force: { type: 'boolean', about: 'overwrite files of the same name in a folder of something else' },
+		},
 		async run(_args, flags) {
 			const target = flags.target as string | undefined;
 			// An unset shell variable, most likely: it would mean the current folder.
@@ -187,9 +237,36 @@ const COMMANDS: Record<string, Command> = {
 	},
 };
 
-function usageLine(cmd?: string): string {
-	const usages = cmd ? [COMMANDS[cmd]!.usage] : Object.values(COMMANDS).map((c) => c.usage);
-	return `usage: artdrop ${usages.join(' | ')}`;
+const SEE_HELP = "see 'artdrop --help'";
+
+function usageLine(name: string): string {
+	return `usage: artdrop ${usageOf(name, COMMANDS[name]!)}`;
+}
+
+// commandNamed: the command these arguments start with, and the rest of them.
+// The first word of a two-word command is enough to be shown its usage or help.
+function commandNamed(argv: string[]): { name: string; rest: string[] } {
+	const [first, second, ...rest] = argv;
+	const twoWords = `${first} ${second}`;
+	if (Object.hasOwn(COMMANDS, twoWords)) return { name: twoWords, rest };
+	if (first!.startsWith('-')) throw new UsageError(`unknown option: ${first}\n${SEE_HELP}`);
+	if (Object.hasOwn(COMMANDS, first!)) return { name: first!, rest: argv.slice(1) };
+	const whole = Object.keys(COMMANDS).find((name) => name.startsWith(`${first} `));
+	if (whole === undefined) throw new UsageError(`unknown command: ${first}\n${SEE_HELP}`);
+	if (isHelp(second)) return { name: whole, rest: argv.slice(1) };
+	throw new UsageError(usageLine(whole));
+}
+
+function isHelp(arg?: string): boolean {
+	return arg === '--help' || arg === '-h';
+}
+
+// help: `artdrop help [command]`. It only ever prints: any option is ignored.
+function help(args: string[]): number {
+	const words = args.filter((arg) => !arg.startsWith('-'));
+	if (words.length === 0) return print(mainHelp(COMMANDS));
+	const { name } = commandNamed([...words, '--help']);
+	return print(commandHelp(name, COMMANDS[name]!));
 }
 
 // refuseToken: a token given as an option of any command is refused, without
@@ -206,15 +283,17 @@ function refuseToken(argv: string[]): void {
 
 // resultOf: the result of a command that ends with these reports, a blank line
 // between two. It prints none of them, but says on stderr which Sites failed a
-// check and which are public (a warning of the object under --json).
-function resultOf(reports: SiteReport[], inJson: boolean): Result {
-	const notices = reports.map(publicNotice).filter((notice) => notice !== undefined);
+// check, which are public and whether the agent skill, when it was checked, is
+// out of date (the last two are warnings of the object under --json). The skill
+// never changes the exit code: publishing works without it.
+function resultOf(reports: SiteReport[], inJson: boolean, skill?: SkillReport): Result {
+	const notices = [...reports.map(publicNotice), skill && skillNotice(skill)].filter((notice) => notice !== undefined);
 	if (!inJson) for (const notice of notices) printErr(notice);
 	for (const { site, ok } of reports) if (!ok) printErr(`a check failed for the Site '${site}'`);
 	const ok = reports.every((r) => r.ok);
 	return {
-		lines: reports.flatMap((report, i) => (i === 0 ? reportLines(report) : ['', ...reportLines(report)])),
-		json: { ok, sites: reports.map(reportJson), warnings: notices },
+		lines: [...reports.map(reportLines), ...(skill ? [[skillLine(skill)]] : [])].flatMap((part, i) => (i === 0 ? part : ['', ...part])),
+		json: { ok, sites: reports.map(reportJson), ...(skill && { skill: skillJson(skill) }), warnings: notices },
 		code: ok ? EXIT.ok : EXIT.failure,
 	};
 }
@@ -248,24 +327,24 @@ async function context(flags: Record<string, unknown>, config = configOf(flags))
 async function main(argv: string[]): Promise<number> {
 	try {
 		refuseToken(argv);
-		const twoWords = argv.slice(0, 2).join(' ');
-		const [name, rest] = Object.hasOwn(COMMANDS, twoWords) ? [twoWords, argv.slice(2)] : [argv[0], argv.slice(1)];
-		if (name === undefined || name.startsWith('-')) throw new UsageError(usageLine());
-		const cmd = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-		if (!cmd) throw new UsageError(`unknown command: ${name}\n${usageLine()}`);
+		if (argv[0] === 'help') return help(argv.slice(1));
+		if (argv.length === 0 || isHelp(argv[0])) return print(mainHelp(COMMANDS));
+		const { name, rest } = commandNamed(argv);
+		const cmd = COMMANDS[name]!;
+		const options: ParseArgsOptionsConfig = { ...cmd.options, ...HELP_OPTION };
 		let parsed;
 		try {
-			parsed = parseArgs({ args: rest, allowPositionals: true, strict: true, options: cmd.options ?? {} });
+			parsed = parseArgs({ args: rest, allowPositionals: true, strict: true, options });
 		} catch (e) {
 			// parseArgs rejects unknown options with a TypeError carrying this code.
 			if ((e as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS_')) throw new UsageError(`${(e as Error).message}\n${usageLine(name)}`);
 			throw e;
 		}
+		if (parsed.values.help) return print(commandHelp(name, cmd));
 		const args = parsed.positionals;
 		if (args.length < cmd.minArgs || args.length > cmd.maxArgs) throw new UsageError(usageLine(name));
 		const { lines, json, code = EXIT.ok } = await cmd.run(args, parsed.values);
-		for (const line of parsed.values.json ? [JSON.stringify(json)] : lines) process.stdout.write(`${line}\n`);
-		return code;
+		return print(parsed.values.json ? [JSON.stringify(json)] : lines, code);
 	} catch (e) {
 		releaseWarnings();
 		if (e instanceof UsageError) {
@@ -279,6 +358,12 @@ async function main(argv: string[]): Promise<number> {
 		printErr(`unexpected error: ${(e as Error).stack ?? e}`);
 		return EXIT.unexpected;
 	}
+}
+
+// print: these lines on stdout; the exit code.
+function print(lines: string[], code: number = EXIT.ok): number {
+	for (const line of lines) process.stdout.write(`${line}\n`);
+	return code;
 }
 
 // failureMessage: a failure as a person reads it, with what to do next where

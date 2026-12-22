@@ -56,6 +56,7 @@ test('setup: the first Site is saved as the default, its token goes to the OS ke
 	assert.match(r.stdout, /^blog \(default\): your-name\/your-site, branch main$/m);
 	assert.match(r.stdout, /token from the OS keyring \(artdrop, site:blog\)/);
 	assert.match(r.stdout, /ok    write a blob/);
+	assert.doesNotMatch(r.stdout, /agent skill/);
 	assert.ok(!(r.stdout + r.stderr).includes(w.fake.token));
 	const p = await w.run(['publish', w.makeHtml()], { env });
 	assert.equal(p.code, 0, p.stderr);
