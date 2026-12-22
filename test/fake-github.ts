@@ -400,6 +400,11 @@ export class FakeRepo {
 		return text && JSON.parse(text.toString('utf8'));
 	}
 
+	// pathsAt: the path of every file at a commit.
+	pathsAt(ref: string): string[] {
+		return [...this.flatten(this.commit(ref).tree).keys()];
+	}
+
 	// artifactFolders: the folders in the Artifact folder at a commit (default:
 	// main), sorted.
 	artifactFolders(ref = this.head()): string[] {

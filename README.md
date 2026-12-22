@@ -71,3 +71,5 @@ Site facts are not here: each Site declares them in `site.config.json` at the ro
 Token: the lookup order is `foundToken` in `src/config.ts`; setting one up on a new machine is `docs/setup.md`.
 
 Checks: the commands are in `AGENTS.md` (Tooling commands). The tests run the real CLI as a process against a fake GitHub on 127.0.0.1 (`test/fake-github.ts`). The package has its own test, `test/package.smoke.ts`: it packs the build, installs it and runs the installed binary the same way.
+
+Eval: `pnpm run eval` checks the agent skill, which no test can: it gives real agents a few requests, against the same fake GitHub. See `evals/README.md`.
