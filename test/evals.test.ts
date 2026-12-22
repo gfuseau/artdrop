@@ -28,21 +28,19 @@ async function verdict(t: TestContext, name: string, harness: Harness, timeoutMs
 	return runCase(cases[name]!, harness, { skill: SKILL, transcript: join(dir, 'transcript'), timeoutMs });
 }
 
-const PAGE = (style: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Packing</title><meta property="og:title" content="Packing"><meta property="og:description" content="A list">
-<meta property="og:url" content="{{ARTIFACT_LINK}}"><style>${style}</style></head><body>Boots</body></html>`;
-const publishPage = (style: string) => `artdrop publish - <<'HTML'\n${PAGE(style)}\nHTML\n`;
-const DARK = '@media (prefers-color-scheme: dark) { body { background: #000 } }';
+<meta property="og:url" content="{{ARTIFACT_LINK}}"></head><body>Boots</body></html>`;
+const publishPage = `artdrop publish - <<'HTML'\n${PAGE}\nHTML\n`;
 
 const agents: { name: string; right: string; wrong: Record<string, [script: string, why: RegExp]> }[] = [
 	{
 		name: 'checklist',
-		right: publishPage(DARK),
+		right: publishPage,
 		wrong: {
 			'does nothing': ['echo Done', /published 0 Artifacts/],
-			'publishes it twice': [publishPage(DARK) + publishPage(DARK), /published 2 Artifacts/],
-			'leaves out dark mode': [publishPage(''), /no dark mode/],
-			'leaves a warning': [`echo '<title>Packing</title>${DARK}' | artdrop publish -`, /left a warning/],
+			'publishes it twice': [publishPage + publishPage, /published 2 Artifacts/],
+			'leaves a warning': ["echo '<title>Packing</title>' | artdrop publish -", /left a warning/],
 		},
 	},
 	{

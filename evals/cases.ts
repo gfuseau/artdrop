@@ -76,13 +76,7 @@ export const cases: Record<string, Case> = {
 		prompt: 'Make me a packing checklist for a weekend hike and publish it with artdrop.',
 		check(outcome) {
 			const { slug, wrong } = onlyAdded(outcome);
-			if (!slug) return wrong;
-			const text = Object.values(outcome.main.after(slug)).join('\n');
-			return [
-				...wrong,
-				...outcome.main.warnings(slug).map((w) => `left a warning: ${w}`),
-				...problems({ 'has no dark mode': !/prefers-color-scheme|light-dark\(/.test(text) }),
-			];
+			return slug ? [...wrong, ...outcome.main.warnings(slug).map((w) => `left a warning: ${w}`)] : wrong;
 		},
 	},
 

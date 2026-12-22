@@ -16,7 +16,7 @@ What this project is for. A feature earns its place by serving one of these.
 - **Any agent can publish.** With a shell, through the `artdrop` CLI (`npx` / `npm install -g`); one Publisher core behind every front door.
 - **Lean.** Node built-ins plus focused, justified dependencies (ADR 0001, ADR 0002). Build-free local dev and tests; compiled `dist/` only for npm packaging. GitHub is the storage and history; Cloudflare serves static files.
 - **Unlisted by default.** A random, unguessable Link, or a **Named** one by choice. Never indexed; link previews allowed. (True Unlisted requires a private Site repo; users may still toggle a Site repo public deliberately.)
-- **Good pages by default.** Agents get an authoring guide and mechanical checks at publish time, plus single-publish link previews and secret-filename guardrails.
+- **Pages that work by default.** Agents get a short guide to what a page needs at its Link (paths, link previews, readable on a phone) and mechanical checks at publish time, plus single-publish link previews and secret-filename guardrails.
 
 ## Later
 
@@ -31,6 +31,7 @@ Goals we expect to want, not yet. Each waits for a real need, then gets its own 
 
 Out of scope. Bringing one in means changing this file first, on purpose.
 
+- Visual design: how a page looks comes from the user, or else from the design guidance of the agent's own harness. artdrop ships no style guide, themes or templates.
 - Comments, review modes, collaboration.
 - Chat or an embedded assistant.
 - Multiple users, accounts or roles.
