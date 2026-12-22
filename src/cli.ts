@@ -7,14 +7,15 @@
 //   artdrop list [words...] [--all]
 //   artdrop status
 //   artdrop setup
-// Each takes --site <name>: the Site it targets (config.ts, targetSite), or
+//   artdrop skill install
+// Each but the last takes --site <name>: the Site it targets (config.ts, targetSite), or
 // for setup the one it saves. None takes a token (refuseToken).
 // Parses arguments, reads the input files, calls the Publisher core and prints
 // the result. The contract agents rely on: on success the Link is the last
 // stdout line; warnings and failures go to stderr, prefixed `artdrop:`; the
 // exit code says how it ended (EXIT below).
 //
-// With --json (every command but setup), stdout is one JSON object instead, its
+// With --json (every command but setup and skill install), stdout is one JSON object instead, its
 // fields listed in README.md, and it holds the warnings. The exit codes are the
 // same. A command that fails prints no object, and stderr is as without --json;
 // only status, when a check fails, still prints its own.
@@ -29,6 +30,7 @@ import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
 import { readInput, readStdin } from './input-files.ts';
 import { setup, type SetupFlags } from './setup.ts';
+import { installSkill } from './skill.ts';
 import { publicNotice, reportJson, reportLines, reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
 
@@ -54,7 +56,8 @@ interface Command {
 
 // What a command that ran to its end gives; one that failed throws instead.
 interface Result {
-	// The lines for stdout. After a change the last is the Link; after get, a path.
+	// The lines for stdout. After a change the last is the Link; after get and
+	// skill install, a path.
 	lines: string[];
 	// The object for stdout instead of the lines, under --json.
 	json?: object;
@@ -67,6 +70,7 @@ const SITE_OPTION = { site: { type: 'string' } } satisfies ParseArgsOptionsConfi
 // Those of every command that also gives a `json` result.
 const OPTIONS = { ...SITE_OPTION, json: { type: 'boolean' } } satisfies ParseArgsOptionsConfig;
 
+// By name; a name of two words is a command and its subcommand.
 const COMMANDS: Record<string, Command> = {
 	publish: {
 		usage: 'publish <file|dir|-> [name] [--site <name>] [--json]',
@@ -167,6 +171,18 @@ const COMMANDS: Record<string, Command> = {
 			return result;
 		},
 	},
+	'skill install': {
+		usage: 'skill install [--target <dir>] [--force]',
+		minArgs: 0,
+		maxArgs: 0,
+		options: { target: { type: 'string' }, force: { type: 'boolean' } },
+		async run(_args, flags) {
+			const target = flags.target as string | undefined;
+			// An unset shell variable, most likely: it would mean the current folder.
+			if (target === '') throw new UsageError('--target: a folder has a name');
+			return { lines: [await installSkill(target, flags.force === true)] };
+		},
+	},
 };
 
 function usageLine(cmd?: string): string {
@@ -225,7 +241,8 @@ async function context(flags: Record<string, unknown>): Promise<Context & { site
 async function main(argv: string[]): Promise<number> {
 	try {
 		refuseToken(argv);
-		const [name, ...rest] = argv;
+		const twoWords = argv.slice(0, 2).join(' ');
+		const [name, rest] = Object.hasOwn(COMMANDS, twoWords) ? [twoWords, argv.slice(2)] : [argv[0], argv.slice(1)];
 		if (name === undefined || name.startsWith('-')) throw new UsageError(usageLine());
 		const cmd = COMMANDS[name];
 		if (!cmd) throw new UsageError(`unknown command: ${name}\n${usageLine()}`);

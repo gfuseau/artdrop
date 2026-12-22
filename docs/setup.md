@@ -59,8 +59,13 @@ A **public** repository works too, and gets a notice: its Artifacts stay `noinde
 
 ## 5. Install the skill
 
-Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. Install it as a symlink:
+Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. This copies it to `~/.agents/skills/artdrop`:
 
 ```sh
-ln -s <checkout>/skill ~/.agents/skills/gfuseau-artifact
+artdrop skill install
 ```
+
+- `--target <dir>`: the skill's own folder, for an agent that reads its skills elsewhere, such as `~/.claude/skills/artdrop`.
+- Run it again after updating `artdrop`, to update the skill too.
+- A folder that holds something else is refused. `--force` overwrites the files of the same name and keeps the others.
+- A symlink is always refused: remove it first.
