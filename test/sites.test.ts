@@ -31,6 +31,7 @@ for (const [name, args] of COMMANDS) {
 		assert.deepEqual(w.fake.requestsTo(w.fake), []);
 		assert.ok(w.fake.requests.length > 0);
 		if (name === 'list') assert.ok(r.lastLine.endsWith(` · ${PUBLIC_LINK_BASE}/poster/`), r.lastLine);
+		else if (name === 'delete') assert.equal(r.lastLine, `deleted poster: ${PUBLIC_LINK_BASE}/poster/ no longer works`);
 		else if (name !== 'get') assert.ok(r.lastLine.startsWith(`${PUBLIC_LINK_BASE}/`), r.lastLine);
 	});
 

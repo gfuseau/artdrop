@@ -13,7 +13,7 @@ artdrop publish - [name] <<'HTML'        # a page you generate, with no temporar
 artdrop update <slug> <file|dir>         # replaces the whole Artifact, same Link
 artdrop get <slug> <new dir>             # a copy of its files, to edit and `update`
 artdrop delete <slug>
-artdrop list <words>                     # finds slugs and Links by slug or title
+artdrop list [words]                     # latest pages (slugs and Links), or matches by slug or title
 artdrop status                           # the Sites; other commands take --site <name>, or use the default
 ```
 
@@ -29,7 +29,7 @@ artdrop status                           # the Sites; other commands take --site
 
 ## After running
 
-- `publish`, `update` and `delete` wait until the change is live: usually minutes, up to about 45. Run them in the background, or with a long timeout.
+- `publish`, `update` and `delete` wait until the change is live: usually about a minute, up to 45. Run them in the background, or with a long timeout.
 - An `artdrop: warning:` is about the page, already published: on a page you wrote, fix it with an `update`; on the user's own, tell them.
 - **Not confirmed live**, or cut off: running it again could publish twice. Look with `list`, and give the user the Link it prints as not confirmed, with the run's URL if there is one.
 

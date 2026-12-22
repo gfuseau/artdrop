@@ -45,7 +45,7 @@ export function reportLines(r: SiteReport): string[] {
 	const labels = {
 		repository: `read the repository${r.visibility ? `: ${r.visibility}` : ''}`,
 		branch: `read the branch ${r.branch}`,
-		'site-config': `read ${SITE_CONFIG_PATH}`,
+		'site-config': `read ${SITE_CONFIG_PATH}${r.linkBase ? `: ${r.linkBase}` : ''}`,
 		'deploy-runs': `list the runs of ${r.deployWorkflow ?? 'the deploy workflow'}`,
 		write: 'write a blob (nothing is published)',
 	};
@@ -60,6 +60,7 @@ export function reportJson(r: SiteReport): object {
 		default: r.isDefault,
 		target: { owner: r.owner, repo: r.repo, branch: r.branch },
 		visibility: r.visibility ?? null,
+		linkBase: r.linkBase ?? null,
 		token: 'source' in r.token ? { source: r.token.source } : { source: null, error: r.token.failure.message },
 		checks: r.checks.map((check) => ({
 			name: check.name,
