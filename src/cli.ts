@@ -77,7 +77,7 @@ const COMMANDS: Record<string, Command> = {
 		about: 'put a page online and print its Link',
 		details: [
 			'<file|dir|->  an HTML file, a folder with an index.html, or - for stdin',
-			'[name]        a readable Link, which others can guess; without it, a random one',
+			'[name]        a readable Link, which others can guess (default: random)',
 			'',
 			'It waits until the page is live, usually a few minutes.',
 		],
