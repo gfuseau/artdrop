@@ -3,7 +3,7 @@
 // command reaches no other. Each Site is a repo of its own on the fake GitHub.
 
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { configFolder, ENV, saveSites } from '../src/config.ts';
@@ -159,6 +159,34 @@ test('sites: a config file that is a symlink stays one, and setup changes the fi
 	assert.deepEqual(Object.keys(JSON.parse(readFileSync(kept, 'utf8')).sites), ['blog', 'second']);
 });
 
+test('sites: a config symlink whose file does not exist yet stays one, and setup makes the file', async (t) => {
+	const w = await world(t);
+	const xdg = join(w.dir, 'linked');
+	const file = join(xdg, 'artdrop', 'config.json');
+	mkdirSync(join(xdg, 'artdrop'), { recursive: true });
+	symlinkSync('../../dotfiles/artdrop.json', file);
+	const r = await w.run(['setup', '--site', 'blog', '--repo', `${w.fake.owner}/${w.fake.repo}`], { env: { XDG_CONFIG_HOME: xdg } });
+	assert.equal(r.code, 0, r.stdout + r.stderr);
+	assert.ok(lstatSync(file).isSymbolicLink());
+	assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(w.dir, 'dotfiles', 'artdrop.json'), 'utf8')).sites), ['blog']);
+});
+
+test('sites: a config only its user can read stays so after setup', { skip: process.platform === 'win32' }, async (t) => {
+	const w = await world(t);
+	const file = join(configFolder(w.env), 'config.json');
+	chmodSync(file, 0o600);
+	const r = await w.run(['setup', '--site', 'second', '--repo', `${w.fake.owner}/${w.fake.repo}`]);
+	assert.equal(r.code, 0, r.stdout + r.stderr);
+	assert.equal(statSync(file).mode & 0o777, 0o600);
+});
+
+test('sites: a config saved by an editor that adds a byte order mark is read', async (t) => {
+	const w = await world(t);
+	writeFileSync(join(configFolder(w.env), 'config.json'), `\uFEFF${configText(w)}`);
+	const r = await w.run(['list']);
+	assert.equal(r.code, 0, r.stderr);
+});
+
 // The config file as it is on disk, written out: what a user may read or edit.
 function configText(w: World): string {
 	return JSON.stringify({ default: 'blog', sites: { blog: { owner: w.fake.owner, repo: w.fake.repo, branch: 'main' } } });
@@ -191,16 +219,17 @@ test('sites: running a command never changes the config', async (t) => {
 });
 
 const TARGET = { owner: 'your-name', repo: 'your-site', branch: 'main' };
-for (const [what, text] of [
+for (const [what, text, says = /can't read|malformed/] of [
 	['is not JSON', '{ nope'],
-	['is not an object', '[]'],
-	['has no sites', '{ "default": "main" }'],
+	['is a list', '[]'],
+	['is null', 'null'],
+	['has no sites', '{ "default": "main" }', /no Site configured/],
 	['has a Site without a repo', JSON.stringify({ default: 'main', sites: { main: { owner: 'your-name', branch: 'main' } } })],
 	['has a repo that is a path', JSON.stringify({ default: 'main', sites: { main: { ...TARGET, repo: '../other' } } })],
 	['has an empty branch', JSON.stringify({ default: 'main', sites: { main: { ...TARGET, branch: '' } } })],
 	['has a malformed Site name', JSON.stringify({ default: 'main', sites: { main: TARGET, 'My Site': TARGET } })],
 	['has a default that is not a name', JSON.stringify({ default: 1, sites: { main: TARGET } })],
-] as const) {
+] as [string, string, RegExp?][]) {
 	test(`sites: a config file that ${what} is named, exits 2 and asks GitHub nothing`, async (t) => {
 		const w = await world(t);
 		const file = join(configFolder(w.env), 'config.json');
@@ -209,6 +238,7 @@ for (const [what, text] of [
 		assert.equal(r.code, 2, r.stderr);
 		assert.equal(r.stdout, '');
 		assert.ok(r.stderr.includes(file), r.stderr);
+		assert.match(r.stderr, says);
 		assert.deepEqual(w.fake.requests, []);
 		assert.equal(readFileSync(file, 'utf8'), text);
 	});

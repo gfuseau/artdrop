@@ -5,9 +5,9 @@
 // config file, which the GitHub adapter reads from the target branch.
 
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { PollBudget } from './core/deploy.ts';
 import type { GetFault } from './core/output.ts';
 import { Failure } from './core/failures.ts';
@@ -96,7 +96,8 @@ function configFile(env: Env): string {
 export function loadSites(env: Env = process.env): Sites {
 	let stored: unknown;
 	try {
-		stored = JSON.parse(readFileSync(configFile(env), 'utf8'));
+		// Some editors begin a file with a byte order mark.
+		stored = JSON.parse(readFileSync(configFile(env), 'utf8').replace(/^\uFEFF/, ''));
 	} catch (e) {
 		if (isMissing(e)) return { sites: {} };
 		throw new Failure('config', `can't read the Publisher config ${configFile(env)}: ${(e as Error).message}`);
@@ -122,21 +123,32 @@ export function loadSites(env: Env = process.env): Sites {
 export function saveSites({ default: byDefault, sites }: Sites, env: Env = process.env): void {
 	try {
 		mkdirSync(configFolder(env), { recursive: true });
-		replaceFile(linkedFile(configFile(env)), `${JSON.stringify({ default: byDefault, sites }, null, '\t')}\n`);
+		const file = linkedFile(configFile(env));
+		mkdirSync(dirname(file), { recursive: true });
+		const mode = statSync(file, { throwIfNoEntry: false })?.mode;
+		replaceFile(file, `${JSON.stringify({ default: byDefault, sites }, null, '\t')}\n`, mode && mode & 0o777);
 	} catch (e) {
 		throw new Failure('filesystem', `can't write the Publisher config ${configFile(env)}: ${(e as Error).message}`);
 	}
 }
 
-// linkedFile: the file a symlink leads to, or the path itself: a config kept
-// elsewhere, among someone's dotfiles say, is changed there.
+// linkedFile: the file a symlink leads to, even one that doesn't exist yet, or
+// the path itself: a config kept elsewhere, among someone's dotfiles say, is
+// changed there.
 function linkedFile(path: string): string {
 	try {
 		return realpathSync(path);
 	} catch (e) {
+		if (!isMissing(e)) throw e;
+	}
+	let target: string;
+	try {
+		target = readlinkSync(path);
+	} catch (e) {
 		if (isMissing(e)) return path;
 		throw e;
 	}
+	return linkedFile(resolve(realpathSync(dirname(path)), target));
 }
 
 function isMissing(e: unknown): boolean {
