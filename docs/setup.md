@@ -68,6 +68,6 @@ artdrop skill install
 ```
 
 - `--target <dir>`: the skill's own folder, for an agent that reads its skills elsewhere, such as `~/.claude/skills/artdrop`.
-- Run it again after updating `artdrop`, to update the skill too.
+- Run it again after updating `artdrop`, to update the skill too. `artdrop status` says when the copy in `~/.agents/skills/artdrop` is out of date; it doesn't know of one installed elsewhere with `--target`.
 - A folder that holds something else is refused. `--force` overwrites the files of the same name and keeps the others.
 - A symlink is always refused: remove it first.

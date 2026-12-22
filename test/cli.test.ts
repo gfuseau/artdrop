@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { linkFor, runCli, world } from './helpers.ts';
 
-for (const args of [[], ['publish'], ['publish', 'a.html', 'b', 'c'], ['--all']]) {
+for (const args of [['publish'], ['publish', 'a.html', 'b', 'c'], ['publish', '--all']]) {
 	test(`usage: '${['artdrop', ...args].join(' ')}' prints the usage on stderr, exits 2 and asks GitHub nothing`, async (t) => {
 		const w = await world(t);
 		const r = await w.run(args);
@@ -19,10 +19,73 @@ test('usage: an unknown command is named, with the usage, and exits 2', async (t
 	const w = await world(t);
 	const r = await w.run(['frobnicate']);
 	assert.equal(r.code, 2);
-	assert.match(r.stderr, /unknown command: frobnicate/);
-	assert.match(r.stderr, /usage: artdrop /);
+	assert.equal(r.stdout, '');
+	assert.equal(r.stderr, "artdrop: unknown command: frobnicate\nartdrop: see 'artdrop --help'\n");
 	assert.deepEqual(w.fake.requests, []);
 });
+
+test('usage: an option before any command is named, points at the help and exits 2', async (t) => {
+	const w = await world(t);
+	const r = await w.run(['--all']);
+	assert.equal(r.code, 2);
+	assert.equal(r.stdout, '');
+	assert.equal(r.stderr, "artdrop: unknown option: --all\nartdrop: see 'artdrop --help'\n");
+});
+
+const COMMAND_NAMES = ['publish', 'update', 'get', 'delete', 'list', 'status', 'setup', 'skill install'];
+
+test('help: artdrop alone, --help, -h and help print the same help, a line per command, and exit 0 with no Site and no token', async (t) => {
+	const w = await world(t);
+	const env = { PATH: w.env.PATH!, HOME: w.cwd };
+	const [first, ...others] = await Promise.all([[], ['--help'], ['-h'], ['help']].map((args) => runCli(args, w.cwd, env)));
+	assert.equal(first!.code, 0);
+	assert.equal(first!.stderr, '');
+	for (const name of COMMAND_NAMES) assert.match(first!.stdout, new RegExp(`^  ${name}( [<[].*)?  +\\w.*$`, 'm'));
+	for (const other of others) assert.deepEqual(other, first);
+	assertFits(first!.stdout);
+});
+
+for (const name of COMMAND_NAMES) {
+	test(`help: '${name} --help' says what it takes, whatever else is given, does nothing and exits 0`, async (t) => {
+		const w = await world(t);
+		const words = name.split(' ');
+		const [first, ...others] = await Promise.all([[...words, '--help'], [...words, '-h'], ['help', ...words], [...words, w.makeHtml(), 'poster', '--help']].map((args) => w.run(args)));
+		assert.equal(first!.code, 0, first!.stderr);
+		assert.equal(first!.stderr, '');
+		assert.ok(first!.stdout.startsWith(`artdrop ${name}: `), first!.stdout);
+		assert.match(first!.stdout, new RegExp(`^Usage: artdrop ${name} `, 'm'));
+		for (const other of others) assert.deepEqual(other, first);
+		assertFits(first!.stdout);
+		assert.deepEqual(w.fake.requests, []);
+	});
+}
+
+test("help: it lists a command's own options, with what each one takes", async (t) => {
+	const w = await world(t);
+	const { stdout } = await w.run(['setup', '--help']);
+	for (const option of ['--site <name>', '--repo <owner/repo>', '--branch <branch>', '--default', '--token-stdin', '--shared-token', '-h, --help']) {
+		assert.match(stdout, new RegExp(`^  ${option}  +\\w`, 'm'));
+	}
+});
+
+test("help: 'skill --help' is the help of skill install", async (t) => {
+	const w = await world(t);
+	const r = await w.run(['skill', '--help']);
+	assert.equal(r.code, 0, r.stderr);
+	assert.match(r.stdout, /^artdrop skill install: /);
+});
+
+test("help: a page named --help after '--' is an argument like any other", async (t) => {
+	const w = await world(t);
+	const r = await w.run(['publish', '--', '--help']);
+	assert.equal(r.code, 1);
+	assert.equal(r.stdout, '');
+});
+
+// assertFits: no line is wider than a small terminal.
+function assertFits(text: string): void {
+	for (const line of text.split('\n')) assert.ok(line.length <= 80, `${line.length} columns: ${line}`);
+}
 
 // Names every JavaScript object answers to.
 for (const name of ['constructor', 'toString', '__proto__']) {
@@ -31,7 +94,7 @@ for (const name of ['constructor', 'toString', '__proto__']) {
 		const r = await w.run([name]);
 		assert.equal(r.code, 2);
 		assert.equal(r.stdout, '');
-		assert.ok(r.stderr.startsWith(`artdrop: unknown command: ${name}\nartdrop: usage: artdrop `), r.stderr);
+		assert.ok(r.stderr.startsWith(`artdrop: unknown command: ${name}\nartdrop: see 'artdrop --help'\n`), r.stderr);
 		assert.deepEqual(w.fake.requests, []);
 	});
 }

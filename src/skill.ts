@@ -1,5 +1,6 @@
 // `artdrop skill install`: copies the agent skill bundled with this Publisher
-// into a folder agents read skills from. It needs no Site and no token.
+// into a folder agents read skills from. It needs no Site and no token. The copy
+// doesn't follow the Publisher's updates, so `artdrop status` checks it (checkSkill).
 
 import { lstat, mkdir, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -21,6 +22,9 @@ export async function bundledSkill(): Promise<{ folder: string; files: string[] 
 	return { folder, files: [MAIN, ...others] };
 }
 
+// defaultFolder: where the skill goes without --target.
+const defaultFolder = (): string => join(homedir(), '.agents', 'skills', NAME);
+
 // installSkill: puts the skill's files in `target`, the skill's own folder
 // (default: ~/.agents/skills/artdrop), and returns its absolute path. A folder
 // that holds something else is refused unless `force`. Only the skill's files
@@ -28,7 +32,7 @@ export async function bundledSkill(): Promise<{ folder: string; files: string[] 
 export async function installSkill(target?: string, force = false): Promise<string> {
 	const { folder, files } = await bundledSkill();
 	const contents = await Promise.all(files.map(async (name) => ({ name, content: await readFile(join(folder, name)) })));
-	const dir = resolve(target ?? join(homedir(), '.agents', 'skills', NAME));
+	const dir = resolve(target ?? defaultFolder());
 	try {
 		await checkTarget(dir, force);
 		await mkdir(dir, { recursive: true });
@@ -63,4 +67,54 @@ function ifMissing(e: NodeJS.ErrnoException): undefined {
 function isThisSkill(text: string): boolean {
 	const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---\s*?(?:\n|$)/)?.[1] ?? '';
 	return frontmatter.split(/\r?\n/).some((line) => line.match(/^name:\s*(["']?)(.*?)\1\s*$/)?.[2] === NAME);
+}
+
+// The skill in the default folder, against the bundled one. An install made
+// elsewhere, with --target, is not known here. `missing` covers a folder that
+// holds something else.
+export interface SkillReport {
+	path: string;
+	state: 'current' | 'outdated' | 'missing' | 'unreadable';
+	// Why it can't be read.
+	error?: string;
+}
+
+// checkSkill: compares the skill's own files only, the ones an install writes.
+export async function checkSkill(): Promise<SkillReport> {
+	const { folder, files } = await bundledSkill();
+	const path = defaultFolder();
+	try {
+		const main = await readFile(join(path, MAIN), 'utf8').catch(ifMissing);
+		if (main === undefined || !isThisSkill(main)) return { path, state: 'missing' };
+		for (const name of files) {
+			const [bundled, installed] = await Promise.all([readFile(join(folder, name)), readFile(join(path, name)).catch(ifMissing)]);
+			if (!installed?.equals(bundled)) return { path, state: 'outdated' };
+		}
+		return { path, state: 'current' };
+	} catch (e) {
+		return { path, state: 'unreadable', error: (e as Error).message };
+	}
+}
+
+// skillLine: the check as a person reads it.
+export function skillLine({ path, state, error }: SkillReport): string {
+	const says = {
+		current: `up to date, in ${path}`,
+		outdated: `out of date, in ${path}`,
+		missing: `not in ${path} ('artdrop skill install' puts it there)`,
+		unreadable: `can't be checked: ${error}`,
+	};
+	return `agent skill: ${says[state]}`;
+}
+
+// skillJson: the check as a program reads it (README.md lists the fields).
+export function skillJson({ path, state, error }: SkillReport): object {
+	return { path, state, ...(error !== undefined && { error }) };
+}
+
+// skillNotice: what to do about an outdated skill; none for any other. The
+// installed one may also be newer than this Publisher, or edited by hand.
+export function skillNotice({ path, state }: SkillReport): string | undefined {
+	if (state !== 'outdated') return undefined;
+	return `the agent skill in ${path} is not the one this artdrop comes with: 'artdrop skill install' replaces it`;
 }
