@@ -90,7 +90,7 @@ const COMMANDS: Record<string, Command> = {
 			const { repo } = await context();
 			const { rows, total } = await listArtifacts(repo, words, flags.all === true);
 			if (total === 0) return [words.length > 0 ? 'no Artifacts match' : 'no Artifacts yet'];
-			const lines = rows.map((r) => `${r.slug} · ${r.title} · ${r.updated}`);
+			const lines = rows.map((r) => `${r.slug} · ${r.title} · ${new Date(r.updated).toISOString().slice(0, 10)}`);
 			if (total > rows.length) lines.push(`showing ${rows.length} of ${total}`);
 			return lines;
 		},

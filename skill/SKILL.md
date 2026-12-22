@@ -29,7 +29,7 @@ Publish, update and delete only when the user asks. Each one goes live for anyon
 - Leave the Link random. Pass a name only when the user wants a readable Link (to share widely or print on a QR code). A Named Link is guessable, so say so when you use one. The name is lowercase letters, digits and single hyphens.
 - Publishing a name that exists is refused: use `update`.
 - To change an existing Artifact, `get` it first, edit, then `update`. `get` reads `main` through GitHub as it is now, and needs `<dir>` new or empty (missing parents are created); it prints that folder, absolute, last. That is a folder on disk, not a Link: never report it as one.
-- `list <words>` shows only Artifacts whose slug or title contains every word, newest change first. Search with words; run bare `list` only when the user wants everything (it caps at 20, `--all` lifts the cap). "Last updated" comes from the last 100 commits on `main`, so an Artifact untouched for longer shows `-` and sorts last. With nothing to show it prints `no Artifacts yet` or `no Artifacts match` and succeeds.
+- `list <words>` shows only Artifacts whose slug or title contains every word, newest change first. Search with words; run bare `list` only when the user wants everything (it caps at 20, `--all` lifts the cap). With nothing to show it prints `no Artifacts yet` or `no Artifacts match` and succeeds.
 - `update` with identical content prints `nothing changed` on stderr, the Link last, and deploys nothing. `delete <slug>` prints `deleted <slug>`, then the Link last.
 - If another machine changed the same Artifact meanwhile, `update` and `delete` fail with a conflict and commit nothing: `get` it again and redo the edit.
 

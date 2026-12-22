@@ -1,7 +1,6 @@
 // Artifact names: random slugs, the Named Link format, Reserved names, and what
 // in the Artifact folder counts as an Artifact or makes a name taken. Every
-// command that takes a name checks it here (checkName), and list reads the
-// Artifacts from here (artifactNames).
+// command that takes a name checks it here (checkName).
 
 import { randomInt } from 'node:crypto';
 import { Failure, NoSuchArtifact } from './failures.ts';
@@ -75,8 +74,8 @@ export function siteFiles(entries: readonly FolderEntry[]): string[] {
 }
 
 // artifactNames: every Artifact: a folder in the Artifact folder whose name is
-// not Reserved. The one notion of "an Artifact" update, delete, get and list share.
-export function artifactNames(entries: readonly FolderEntry[]): string[] {
+// not Reserved.
+function artifactNames(entries: readonly FolderEntry[]): string[] {
 	const files = siteFiles(entries);
 	return entries.filter((e) => e.kind === 'folder' && !isReserved(e.name, files)).map((e) => e.name);
 }

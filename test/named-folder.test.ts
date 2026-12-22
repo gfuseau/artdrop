@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { siteFiles } from './fake-github.ts';
+import { MANIFEST_FILE, siteFiles } from './fake-github.ts';
 import { MAX_FILE_BYTES, PHOTO, goodPage, SITE, SLUG_REGEX, linkFor, makeFileOf, publishedSlug, smokeUnknownName, world } from './helpers.ts';
 
 // --- Named ---------------------------------------------------------------
@@ -125,9 +125,9 @@ test('publish: a folder with index.html and Media publishes, Media next to the p
 	const head = w.fake.commit(w.fake.head());
 	assert.equal(head.message, 'publish: gallery');
 	assert.deepEqual(head.parents, [before]);
-	// one commit, only that Artifact's folder, every byte as on disk
+	// one commit, only that Artifact's folder and the manifest, every byte as on disk
 	const folder = `${SITE.artifactFolder}/gallery`;
-	assert.deepEqual(w.fake.changedPaths(head.sha), [`${folder}/img/photo.png`, `${folder}/index.html`]);
+	assert.deepEqual(w.fake.changedPaths(head.sha), [MANIFEST_FILE, `${folder}/img/photo.png`, `${folder}/index.html`]);
 	assert.deepEqual(w.fake.readFile(`${folder}/index.html`), readFileSync(join(dir, 'index.html')));
 	assert.deepEqual(w.fake.readFile(`${folder}/img/photo.png`), PHOTO);
 });

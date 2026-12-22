@@ -10,7 +10,8 @@
 //     on `main`);
 //   - a deploy run exists only for a commit that `main` was moved to, and only
 //     under the deploy workflow named in the Site config: a request naming any
-//     other workflow gets 404.
+//     other workflow gets 404;
+//   - it speaks REST only: any GraphQL request is refused.
 //
 // Deploy modes (`deployMode`) say how the deploy run of each push progresses.
 // Change modes (`changeMode`) say what happens around the Publisher's ref
@@ -26,6 +27,9 @@ import { TARGET } from '../src/config.ts';
 // Written out here, not imported from the core (SITE_CONFIG_PATH): an
 // independent oracle of where a Site keeps its config.
 export const SITE_CONFIG_FILE = 'site.config.json';
+
+// Where a Site keeps its manifest: an independent oracle too (MANIFEST_PATH).
+export const MANIFEST_FILE = 'artifacts.json';
 
 // Fixture Site config for tests' expectations. Its shape is an independent
 // oracle of the core's SiteConfig, not an import of it.
@@ -206,6 +210,9 @@ export type ChangeMode =
 	// ('bad-credentials': 401), or every write as it refuses a read-only token
 	// ('read-only': 403).
 	| { kind: 'authFailure'; as: 'bad-credentials' | 'read-only' }
+	// No access: every request is answered as GitHub answers for a private repo
+	// the token can't see, or one that doesn't exist (404).
+	| { kind: 'noAccess' }
 	// Protected: every ref update is refused as GitHub refuses one to a
 	// protected branch (422, main unmoved).
 	| { kind: 'protected' }
@@ -290,7 +297,23 @@ export class FakeGitHub {
 
 	// seedArtifact: an Artifact already published, as `publish: <slug>`.
 	seedArtifact(slug: string, html = '<title>seed</title>\n', opts: { date?: string } = {}): string {
-		return this.commitFiles(`publish: ${slug}`, { [`${SITE.artifactFolder}/${slug}/index.html`]: html }, opts);
+		return this.changeArtifact('publish', slug, { 'index.html': html }, opts);
+	}
+
+	// changeArtifact: another machine's Publisher makes a change: the files (none
+	// for a delete), by path in the Artifact's folder, and the manifest entry, in
+	// one commit. The manifest's shape is an independent oracle of the core's; a
+	// title here is plain text in a bare <title>.
+	changeArtifact(verb: 'publish' | 'update' | 'delete', slug: string, files: Record<string, string | Buffer>, opts: { date?: string } = {}): string {
+		const folder = `${SITE.artifactFolder}/${slug}`;
+		const artifacts = this.manifest()?.artifacts ?? {};
+		if (verb === 'delete') delete artifacts[slug];
+		else artifacts[slug] = { title: String(files['index.html']).match(/<title>([^<]*)/)?.[1]?.trim() ?? '', updated: opts.date ?? new Date().toISOString() };
+		const sorted = Object.fromEntries(Object.entries(artifacts).sort(([a], [b]) => (a < b ? -1 : 1)));
+		return this.commitFiles(`${verb}: ${slug}`, {
+			...(verb === 'delete' ? { [folder]: null } : Object.fromEntries(Object.entries(files).map(([path, content]) => [`${folder}/${path}`, content]))),
+			[MANIFEST_FILE]: `${JSON.stringify({ version: 1, artifacts: sorted }, null, '\t')}\n`,
+		}, opts);
 	}
 
 	// commitFiles: one commit on main adding or replacing these files (null
@@ -328,6 +351,12 @@ export class FakeGitHub {
 	readFile(path: string, ref = this.head()): Buffer | undefined {
 		const entry = this.flatten(this.commit(ref).tree).get(path);
 		return entry && this.blobs.get(entry.sha);
+	}
+
+	// manifest: artifacts.json at a commit (default: main), or undefined.
+	manifest(ref = this.head()): { version: number; artifacts: Record<string, { title: string; updated: string }> } | undefined {
+		const text = this.readFile(MANIFEST_FILE, ref);
+		return text && JSON.parse(text.toString('utf8'));
 	}
 
 	// artifactFolders: the folders in the Artifact folder at a commit (default:
@@ -377,12 +406,11 @@ export class FakeGitHub {
 			this.pushUnrelated();
 		} else if (mode.kind === 'namedRace') {
 			this.changeMode = { kind: 'none' };
-			this.commitFiles(`publish: ${mode.name}`, { [`${SITE.artifactFolder}/${mode.name}/index.html`]: mode.html });
+			this.changeArtifact('publish', mode.name, { 'index.html': mode.html });
 		} else if (mode.kind === 'conflictingChange') {
 			this.changeMode = { kind: 'none' };
-			const folder = `${SITE.artifactFolder}/${mode.name}`;
-			if (mode.html === null) this.commitFiles(`delete: ${mode.name}`, { [folder]: null });
-			else this.commitFiles(`update: ${mode.name}`, { [`${folder}/index.html`]: mode.html });
+			if (mode.html === null) this.changeArtifact('delete', mode.name, {});
+			else this.changeArtifact('update', mode.name, { 'index.html': mode.html });
 		}
 	}
 
@@ -480,6 +508,7 @@ export class FakeGitHub {
 				if (mode.as === 'bad-credentials') throw new HttpError(401, 'Bad credentials');
 				if (req.method !== 'GET') throw new HttpError(403, READ_ONLY_MESSAGE);
 			}
+			if (mode.kind === 'noAccess') throw new HttpError(404, 'Not Found');
 			if (mode.kind === 'noActions' && /\/actions\//.test(url.pathname)) throw new HttpError(403, READ_ONLY_MESSAGE);
 			const answer = this.route(req.method ?? 'GET', url, raw ? JSON.parse(raw) : undefined, req.headers.accept ?? '');
 			status = answer.status;
@@ -503,7 +532,7 @@ export class FakeGitHub {
 	}
 
 	private route(method: string, url: URL, input: any, accept: string): { status: number; body?: unknown; raw?: Buffer } {
-		if (method === 'POST' && url.pathname === '/graphql') return { status: 200, body: this.graphql(input) };
+		if (url.pathname === '/graphql') throw new HttpError(400, 'fake GitHub: GraphQL is refused, the Publisher speaks REST only');
 		const prefix = `/repos/${this.owner}/${this.repo}/`;
 		if (method === 'GET' && url.pathname === prefix.slice(0, -1)) {
 			return { status: 200, body: { full_name: `${this.owner}/${this.repo}`, html_url: this.webUrl } };
@@ -609,42 +638,6 @@ export class FakeGitHub {
 			return { status: 200, body: this.runJson(run) };
 		}
 		throw new HttpError(404, `fake GitHub: no route for ${method} ${url.pathname}`);
-	}
-
-	// graphql: answers the one query the adapter sends (`ListArtifacts`), in the
-	// shape GitHub gives it: the Site config's text, the branch's first-parent
-	// history (newest first, at most 100 commits) and the branch's tree, two
-	// folders deep, with the text of the blobs at the third level.
-	private graphql(input: { query?: string; variables?: Record<string, string> }): unknown {
-		const v = input.variables ?? {};
-		if (!input.query?.includes('query ListArtifacts')) throw new HttpError(400, 'fake GitHub: only the ListArtifacts query is served');
-		if (v.owner !== this.owner || v.name !== this.repo) return { data: { repository: null }, errors: [{ type: 'NOT_FOUND', message: `Could not resolve to a Repository with the name '${v.owner}/${v.name}'.` }] };
-		const head = this.refs.get(String(v.ref).replace(/^refs\/heads\//, ''));
-		const configPath = String(v.config).split(':').slice(1).join(':');
-		const config = head && this.readFile(configPath, head);
-		const history: { message: string; committedDate: string }[] = [];
-		for (let sha = head; sha && history.length < 100; sha = this.commits.get(sha)!.parents[0]) {
-			const c = this.commits.get(sha)!;
-			history.push({ message: c.message, committedDate: c.date });
-		}
-		const entries = (treeSha: string, depth: number): unknown[] =>
-			(this.trees.get(treeSha) ?? []).map((e) => ({
-				name: e.name,
-				type: e.type,
-				// The query selects sub-trees above the last level and blob text on it.
-				object:
-					depth > 1 ? (e.type === 'tree' ? { entries: entries(e.sha, depth - 1) } : undefined)
-					: e.type === 'blob' ? { text: this.blobs.get(e.sha)!.includes(0) ? null : this.blobs.get(e.sha)!.toString('utf8') }
-					: undefined,
-			}));
-		return {
-			data: {
-				repository: {
-					config: config ? { text: config.toString('utf8') } : null,
-					ref: head ? { target: { history: { nodes: history }, tree: { entries: entries(this.commits.get(head)!.tree, 3) } } } : null,
-				},
-			},
-		};
 	}
 
 	private commitJson(c: Commit) {

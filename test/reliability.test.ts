@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ENV } from '../src/config.ts';
-import { PROTECTED_MESSAGE, READ_ONLY_MESSAGE, SLOW_VIEWS, deployModes, type DeployModeName } from './fake-github.ts';
+import { MANIFEST_FILE, PROTECTED_MESSAGE, READ_ONLY_MESSAGE, SLOW_VIEWS, deployModes, type DeployModeName } from './fake-github.ts';
 import { type CliResult, SITE, linkFor, publishedSlug, world, type World } from './helpers.ts';
 
 // The bounds the spec sets, written out independently of the Publisher (as
@@ -43,10 +43,10 @@ test('publish: rebuilds on main when another machine moved it ahead, and still s
 	assert.equal(r.code, 0, r.stderr);
 	const slug = publishedSlug(w.fake);
 	assert.equal(r.lastLine, linkFor(slug!));
-	// our commit sits on top of the other machine's commit, touching only our Artifact
+	// our commit sits on top of the other machine's commit, touching only our Artifact and the manifest
 	const head = w.fake.commit(w.fake.head());
 	assert.equal(w.fake.commit(head.parents[0]!).message, 'another machine');
-	assert.deepEqual(w.fake.changedPaths(head.sha), [`${SITE.artifactFolder}/${slug}/index.html`]);
+	assert.deepEqual(w.fake.changedPaths(head.sha), [MANIFEST_FILE, `${SITE.artifactFolder}/${slug}/index.html`]);
 	assert.equal(refUpdates(w).length, 2);
 });
 
@@ -130,7 +130,12 @@ test('publish: a write GitHub forbids is shown as GitHub said it, not retried, n
 	assert.equal(r.stdout, '');
 	assert.ok(r.stderr.includes(`403`) && r.stderr.includes(READ_ONLY_MESSAGE), r.stderr);
 	assert.doesNotMatch(r.stderr, /gave up|retr/);
-	assert.equal(w.fake.requests.filter((q) => q.status === 403).length, 1, 'refused once, not retried');
+	// one attempt: main read once, then only its two uploads (the page and the
+	// manifest, side by side) refused
+	assert.equal(w.fake.requests.filter((q) => q.path.endsWith(`/git/ref/heads/${w.fake.branch}`)).length, 1, 'not retried');
+	const writes = w.fake.requests.filter((q) => q.method !== 'GET');
+	assert.ok(writes.length >= 1 && writes.length <= 2, `${writes.length} writes`);
+	for (const q of writes) assert.ok(q.path.endsWith('/git/blobs') && q.status === 403, `${q.method} ${q.path} ${q.status}`);
 	assertNothingPublished(w, before);
 });
 

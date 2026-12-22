@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ENV } from '../src/config.ts';
-import { SITE_CONFIG_FILE } from './fake-github.ts';
+import { MANIFEST_FILE, SITE_CONFIG_FILE } from './fake-github.ts';
 import { SITE, SLUG_REGEX, linkFor, publishedSlug, world } from './helpers.ts';
 
 test("publish: creates a random-slug Artifact in one commit 'publish: <slug>' and prints its Link last", async (t) => {
@@ -22,8 +22,8 @@ test("publish: creates a random-slug Artifact in one commit 'publish: <slug>' an
 	const head = w.fake.commit(w.fake.head());
 	assert.equal(head.message, `publish: ${slug}`);
 	assert.deepEqual(head.parents, [before]);
-	// one commit, touching only that Artifact's index.html, byte for byte
-	assert.deepEqual(w.fake.changedPaths(head.sha), [`${SITE.artifactFolder}/${slug}/index.html`]);
+	// one commit, touching only that Artifact's index.html (byte for byte) and the manifest
+	assert.deepEqual(w.fake.changedPaths(head.sha), [MANIFEST_FILE, `${SITE.artifactFolder}/${slug}/index.html`]);
 	assert.deepEqual(w.fake.readFile(`${SITE.artifactFolder}/${slug}/index.html`), readFileSync(html));
 });
 
@@ -85,9 +85,9 @@ test("publish: reads the Site's facts from the Site config on main, not from the
 	w.fake.commitFiles('site: move', { [SITE_CONFIG_FILE]: JSON.stringify(changed) });
 	const r = await w.run(['publish', w.makeHtml()]);
 	assert.equal(r.code, 0, r.stderr);
-	const [path] = w.fake.changedPaths(w.fake.head());
-	const slug = path!.match(/^pages\/([^/]+)\/index\.html$/)?.[1];
-	assert.ok(slug, path);
+	const paths = w.fake.changedPaths(w.fake.head()).filter((p) => p !== MANIFEST_FILE);
+	const slug = paths[0]?.match(/^pages\/([^/]+)\/index\.html$/)?.[1];
+	assert.ok(slug, paths.join());
 	assert.equal(r.lastLine, `https://elsewhere.example/${slug}/`);
 });
 

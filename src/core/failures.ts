@@ -20,6 +20,8 @@ export type FailureKind =
 	| 'conflict'
 	// The Site config file is missing or malformed on the target branch.
 	| 'site-config'
+	// The Site's manifest is malformed, or of a version this Publisher doesn't know.
+	| 'manifest'
 	// The change is on the target branch, but its deploy run didn't confirm it live.
 	| 'deploy-unconfirmed';
 

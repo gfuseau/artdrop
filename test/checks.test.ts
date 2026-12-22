@@ -101,12 +101,15 @@ test('checks: update runs the same checks on the new index.html', async (t) => {
 
 test('title: read as a browser does (CRLF, extra spaces, entities), as list shows it', async (t) => {
 	const w = await world(t);
-	w.fake.seedArtifact('aaaaaaa2', '<HTML><TITLE lang="en">\r\n  My   page\n</TITLE>');
-	w.fake.seedArtifact('bbbbbbb2', '<title>A &amp; B</title>');
+	const page = join(w.dir, 'page.html');
+	for (const [name, html] of [['spaces', '<HTML><TITLE lang="en">\r\n  My   page\n</TITLE>'], ['entity', '<title>A &amp; B</title>']] as const) {
+		writeFileSync(page, html);
+		assert.equal((await w.run(['publish', page, name])).code, 0);
+	}
 	const r = await w.run(['list']);
 	assert.equal(r.code, 0, r.stderr);
-	assert.match(r.stdout, /^aaaaaaa2 · My page · /m);
-	assert.match(r.stdout, /^bbbbbbb2 · A & B · /m);
+	assert.match(r.stdout, /^spaces · My page · /m);
+	assert.match(r.stdout, /^entity · A & B · /m);
 });
 
 test('publish: every problem warns on stderr, the Link stays the last stdout line, the bytes are unchanged', async (t) => {

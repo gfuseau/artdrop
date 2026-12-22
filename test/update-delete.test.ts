@@ -5,17 +5,14 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { MANIFEST_FILE } from './fake-github.ts';
 import { MAX_FILE_BYTES, PHOTO, SITE, goodPage, linkFor, makeFileOf, smokeUnknownName, world, type World } from './helpers.ts';
 
 const dirOf = (slug: string) => `${SITE.artifactFolder}/${slug}`;
 
 // An Artifact with a folder of files, landed on main.
 function seedFolder(w: World, slug: string): void {
-	w.fake.commitFiles(`publish: ${slug}`, {
-		[`${dirOf(slug)}/index.html`]: '<title>old</title>\n',
-		[`${dirOf(slug)}/old-only.txt`]: 'old\n',
-		[`${dirOf(slug)}/img/old.png`]: 'old\n',
-	});
+	w.fake.changeArtifact('publish', slug, { 'index.html': '<title>old</title>\n', 'old-only.txt': 'old\n', 'img/old.png': 'old\n' });
 }
 
 // nothingCommitted: main is where it was.
@@ -57,12 +54,12 @@ test('update: a file after a folder leaves only index.html', async (t) => {
 	const r = await w.run(['update', 'car-sale', w.makeHtml()]);
 	assert.equal(r.code, 0, r.stderr);
 	const files = [...w.fake.changedPaths(w.fake.head())];
-	assert.deepEqual(files, [`${dirOf('car-sale')}/img/old.png`, `${dirOf('car-sale')}/index.html`, `${dirOf('car-sale')}/old-only.txt`]);
+	assert.deepEqual(files, [MANIFEST_FILE, `${dirOf('car-sale')}/img/old.png`, `${dirOf('car-sale')}/index.html`, `${dirOf('car-sale')}/old-only.txt`]);
 	assert.ok(w.fake.readFile(`${dirOf('car-sale')}/index.html`));
 	assert.equal(w.fake.readFile(`${dirOf('car-sale')}/old-only.txt`), undefined);
 });
 
-test("update: exactly one commit, 'update: <slug>', touching only that Artifact", async (t) => {
+test("update: exactly one commit, 'update: <slug>', touching only that Artifact and the manifest", async (t) => {
 	const w = await world(t);
 	w.fake.seedArtifact('car-sale');
 	w.fake.seedArtifact('other');
@@ -72,7 +69,7 @@ test("update: exactly one commit, 'update: <slug>', touching only that Artifact"
 	const head = w.fake.commit(w.fake.head());
 	assert.deepEqual(head.parents, [before]);
 	assert.equal(head.message, 'update: car-sale');
-	assert.deepEqual(w.fake.changedPaths(head.sha), [`${dirOf('car-sale')}/index.html`]);
+	assert.deepEqual(w.fake.changedPaths(head.sha), [MANIFEST_FILE, `${dirOf('car-sale')}/index.html`]);
 });
 
 test('update: an unknown slug fails, says so, creates nothing', async (t) => {
@@ -273,13 +270,13 @@ test('get → edit → update: the edit lands and nested Media stay unchanged on
 	assert.equal(w.fake.readFile(`${dirOf('car-sale')}/index.html`)?.toString(), '<title>edited</title>\n');
 	assert.deepEqual(w.fake.readFile(`${dirOf('car-sale')}/img/deep/note.txt`), deep);
 	assert.deepEqual(w.fake.readFile(`${dirOf('car-sale')}/img/photo.png`), PHOTO);
-	// only the edited file changed
-	assert.deepEqual(w.fake.changedPaths(w.fake.head()), [`${dirOf('car-sale')}/index.html`]);
+	// only the edited file (and the manifest) changed
+	assert.deepEqual(w.fake.changedPaths(w.fake.head()), [MANIFEST_FILE, `${dirOf('car-sale')}/index.html`]);
 });
 
 // --- delete ----------------------------------------------------------------
 
-test("delete: removes the whole folder in one commit 'delete: <slug>' touching only it, Link last", async (t) => {
+test("delete: removes the whole folder in one commit 'delete: <slug>' touching only it and the manifest, Link last", async (t) => {
 	const w = await world(t);
 	seedFolder(w, 'car-sale');
 	w.fake.seedArtifact('other');
@@ -291,7 +288,7 @@ test("delete: removes the whole folder in one commit 'delete: <slug>' touching o
 	const head = w.fake.commit(w.fake.head());
 	assert.deepEqual(head.parents, [before]);
 	assert.equal(head.message, 'delete: car-sale');
-	assert.deepEqual(w.fake.changedPaths(head.sha), [`${dirOf('car-sale')}/img/old.png`, `${dirOf('car-sale')}/index.html`, `${dirOf('car-sale')}/old-only.txt`]);
+	assert.deepEqual(w.fake.changedPaths(head.sha), [MANIFEST_FILE, `${dirOf('car-sale')}/img/old.png`, `${dirOf('car-sale')}/index.html`, `${dirOf('car-sale')}/old-only.txt`]);
 	assert.deepEqual(w.fake.artifactFolders(), ['other']);
 });
 
@@ -376,7 +373,7 @@ test('delete: another machine changing the same Artifact meanwhile fails clearly
 test('update and delete: an Artifact deleted on another machine counts as unknown, before or during the change', async (t) => {
 	const w = await world(t);
 	w.fake.seedArtifact('car-sale');
-	w.fake.commitFiles('delete: car-sale', { [dirOf('car-sale')]: null });
+	w.fake.changeArtifact('delete', 'car-sale', {});
 	for (const args of [['update', 'car-sale', w.makeHtml()], ['delete', 'car-sale']]) {
 		const r = await w.run(args);
 		assert.notEqual(r.code, 0);

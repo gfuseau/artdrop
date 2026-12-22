@@ -1,6 +1,6 @@
 // An Artifact's title: the text of the first <title> of its index.html. The one
-// place that reads it: publish and update warn when it is missing (checks.ts),
-// list shows it.
+// place that reads it: publish and update warn when it is missing (checks.ts)
+// and record it in the Site's manifest (manifest.ts), which list shows.
 
 import { elements, parseHtml, text } from './html.ts';
 import type { Element } from './html.ts';
