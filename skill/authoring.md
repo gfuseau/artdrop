@@ -1,6 +1,10 @@
 # Authoring an Artifact
 
-What a page needs to work at its Link. How it looks (layout, colours, type, dark mode) is not artdrop's to say: follow the user, their design skill, or your own judgement.
+What a page needs to work at its Link. How it looks is not artdrop's to say:
+
+1. Follow what the user gave: a style, a brand, a design skill, a page to match.
+2. Otherwise load the design guidance your harness has for its own artifacts or sites, before writing. Take the design from it, not the hosting: publish with artdrop, and skip its rules on tags, allowed hosts and themes set by its viewer.
+3. With neither, use your own judgement.
 
 The Link opens `index.html` as it is: no build step, no server. Refer to the Artifact's own files by relative paths (`photos/photo.webp`), since the page lives under `/<slug>/`, not at the root. Pin the version of anything loaded from another host.
 

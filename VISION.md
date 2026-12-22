@@ -31,7 +31,7 @@ Goals we expect to want, not yet. Each waits for a real need, then gets its own 
 
 Out of scope. Bringing one in means changing this file first, on purpose.
 
-- Visual design: how a page looks is up to the user, their design skill or the agent. artdrop ships no style guide, themes or templates.
+- Visual design: how a page looks comes from the user, or else from the design guidance of the agent's own harness. artdrop ships no style guide, themes or templates.
 - Comments, review modes, collaboration.
 - Chat or an embedded assistant.
 - Multiple users, accounts or roles.
