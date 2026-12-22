@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // check-token: proves the Publisher's GitHub token works for everything it
 // does, without publishing anything. `pnpm run check-token`.
+//   It checks the Site a command would target without --site.
 //   1. finds the token and says where it came from (config.ts, the same lookup)
 //   2. reads the repo and branch (Contents read)
 //   3. lists the deploy workflow's runs (Actions read)
@@ -35,7 +36,7 @@ async function step<T>(label: string, permission: string, run: () => Promise<T>)
 	}
 }
 
-const config = loadConfig();
+const config = await step('Site configured', "a Site ('artdrop setup')", async () => loadConfig());
 const { token } = await step('GitHub token found', 'a token (see docs/setup.md)', async () => {
 	const found = await foundToken();
 	say(`     from ${found.source}`);

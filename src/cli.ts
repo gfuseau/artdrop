@@ -5,6 +5,7 @@
 //   artdrop get <slug> <dir>
 //   artdrop delete <slug>
 //   artdrop list [words...] [--all]
+// Each takes --site <name>: the Site it targets (config.ts, targetSite).
 // Parses arguments, reads the input files, calls the Publisher core and prints
 // the result. The contract agents rely on: on success the Link is the last
 // stdout line; warnings and failures go to stderr, prefixed `artdrop:`; the
@@ -20,8 +21,8 @@ import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
 import { readInput } from './input-files.ts';
 
-// Exit codes: 0 done; 2 nothing was attempted (wrong arguments, or a malformed
-// Publisher config: the `config` failure); 1 any other failure, and anything
+// Exit codes: 0 done; 2 nothing was attempted (wrong arguments, or a Publisher
+// config that is malformed or lacks the Site: the `config` failure); 1 any other failure, and anything
 // unexpected (a bug).
 export const EXIT = {
 	ok: 0,
@@ -43,51 +44,58 @@ interface Command {
 	run(args: string[], flags: Record<string, unknown>): Promise<string[]>;
 }
 
+// The option of every command that targets a Site.
+const SITE_OPTION = { site: { type: 'string' } } satisfies ParseArgsOptionsConfig;
+
 const COMMANDS: Record<string, Command> = {
 	publish: {
-		usage: 'publish <file|dir> [name]',
+		usage: 'publish <file|dir> [name] [--site <name>]',
 		minArgs: 1,
 		maxArgs: 2,
-		async run([input, name]) {
+		options: SITE_OPTION,
+		async run([input, name], flags) {
 			const files = await readInput(input!);
-			const { link } = await publish(await context(), files, name);
+			const { link } = await publish(await context(flags), files, name);
 			return [link];
 		},
 	},
 	update: {
-		usage: 'update <slug> <file|dir>',
+		usage: 'update <slug> <file|dir> [--site <name>]',
 		minArgs: 2,
 		maxArgs: 2,
-		async run([slug, input]) {
+		options: SITE_OPTION,
+		async run([slug, input], flags) {
 			const files = await readInput(input!);
-			const { link } = await update(await context(), slug!, files);
+			const { link } = await update(await context(flags), slug!, files);
 			return [link];
 		},
 	},
 	get: {
-		usage: 'get <slug> <dir>',
+		usage: 'get <slug> <dir> [--site <name>]',
 		minArgs: 2,
 		maxArgs: 2,
-		async run([slug, dir]) {
-			return [await get(await context(), slug!, dir!)];
+		options: SITE_OPTION,
+		async run([slug, dir], flags) {
+			return [await get(await context(flags), slug!, dir!)];
 		},
 	},
 	delete: {
-		usage: 'delete <slug>',
+		usage: 'delete <slug> [--site <name>]',
 		minArgs: 1,
 		maxArgs: 1,
-		async run([slug]) {
-			const { link } = await remove(await context(), slug!);
+		options: SITE_OPTION,
+		async run([slug], flags) {
+			const { link } = await remove(await context(flags), slug!);
 			return [`deleted ${slug}`, link];
 		},
 	},
 	list: {
-		usage: 'list [words...] [--all]',
+		usage: 'list [words...] [--all] [--site <name>]',
 		minArgs: 0,
 		maxArgs: Infinity,
-		options: { all: { type: 'boolean' } },
+		options: { ...SITE_OPTION, all: { type: 'boolean' } },
 		async run(words, flags) {
-			const { repo } = await context();
+			const { repo } = await context(flags);
 			const { rows, total } = await listArtifacts(repo, words, flags.all === true);
 			if (total === 0) return [words.length > 0 ? 'no Artifacts match' : 'no Artifacts yet'];
 			const lines = rows.map((r) => `${r.slug} · ${r.title} · ${r.updated}`);
@@ -102,8 +110,9 @@ function usageLine(cmd?: string): string {
 	return `usage: artdrop ${usages.join(' | ')}`;
 }
 
-async function context(): Promise<Context> {
-	const config = loadConfig();
+// context: what the core needs to act on the target Site.
+async function context(flags: Record<string, unknown>): Promise<Context> {
+	const config = loadConfig(flags.site as string | undefined);
 	const repo = new GitHub({ ...config, token: await githubToken() });
 	return { repo, poll: config.poll, slugs: slugSource(config.forcedSlugs), warn: printErr, getFault: config.getFault };
 }

@@ -67,13 +67,16 @@ interface ListData {
 export class GitHub implements Repo {
 	private readonly opts: GitHubOptions;
 	readonly branch: string;
+	// The branch in a URL path: its slashes stay, the rest is encoded.
+	private readonly ref: string;
 	constructor(opts: GitHubOptions) {
 		this.opts = opts;
 		this.branch = opts.branch;
+		this.ref = `heads/${opts.branch.split('/').map(encodeURIComponent).join('/')}`;
 	}
 
 	async head(): Promise<Head> {
-		const ref = await this.json<{ object: { sha: string } }>('GET', `git/ref/heads/${this.opts.branch}`);
+		const ref = await this.json<{ object: { sha: string } }>('GET', `git/ref/${this.ref}`);
 		const commit = await this.json<{ tree: { sha: string } }>('GET', `git/commits/${ref.object.sha}`);
 		return { commit: ref.object.sha, tree: commit.tree.sha };
 	}
@@ -176,7 +179,7 @@ export class GitHub implements Repo {
 	}
 
 	async moveBranch(commit: string): Promise<void> {
-		await this.json('PATCH', `git/refs/heads/${this.opts.branch}`, { sha: commit, force: false });
+		await this.json('PATCH', `git/refs/${this.ref}`, { sha: commit, force: false });
 	}
 
 	async contains(ancestor: string, commit: string): Promise<boolean> {
