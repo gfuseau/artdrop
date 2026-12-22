@@ -1,0 +1,19 @@
+# `artdrop` is a standalone multi-Site npm CLI
+
+`artdrop` is a standalone repository and npm package for the **Publisher**, completely separate from any **Site** repository; a dedicated `artdrop-site-template` lets users create new private or public Sites (on a custom domain or free `workers.dev`). One `artdrop` install manages multiple named Sites (with one default and `--site <name>`), remains strictly GitHub-API-only (no Cloudflare credentials on publishing machines), and stores an atomic `artifacts.json` manifest at the root of each Site repo (outside `site/`, so never deployed) so `list` is a single REST call without GraphQL or a 100-commit history cliff.
+
+To ship on npm and work with `npx` (Node refuses `.ts` execution inside `node_modules/`), `artdrop` compiles `src/cli.ts` into `dist/cli.js` with `tsdown` on publish while keeping local development and tests build-free on Node `>=22`. Alongside `parse5` (ADR 0001), `artdrop` adopts three focused runtime dependencies so setup and auth do not reinvent the wheel: `@napi-rs/keyring` (OS keychain with automatic mode-`0600` file fallback on headless Linux), `@clack/prompts` (interactive `artdrop setup`), and `conf` (cross-platform XDG config). For single-publish random-Link link previews, `artdrop` substitutes an explicit `{{ARTIFACT_LINK}}` placeholder in `index.html` right before commit and checks rather than silently rewriting HTML.
+
+## Considered options
+
+- **Co-locate Publisher and Site in one repo**: rejected — publishing machines would need access to a single Site repo (or clones exposing every Unlisted Link on disk), tooling commits would crowd Artifact history, and the CLI could not be distributed independently.
+- **Direct Cloudflare R2 storage (like `page-drop`)**: rejected — requires R2 billing setup, loses free git history, sacrifices atomic compare-and-swap writes on the R2 management API, and limits Artifacts to single files instead of Media folders. GitHub + Cloudflare Workers Static Assets gives free unlimited static asset requests, multi-file Artifacts, full git history, and optional `$0` `workers.dev` domains.
+- **Two-step GraphQL for `list`**: rejected — would require a GraphQL client and dynamic aliased queries solely for `list`, still download every `index.html`, and still lose `updated` dates beyond 100 commits. Since `site/` is only edited through the Publisher, an atomic root-level `artifacts.json` avoids GraphQL altogether.
+- **Zero-emit TypeScript everywhere**: rejected — incompatible with `npx` and `npm install -g` due to Node's `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
+- **Automatic `<meta property="og:...">` HTML rewriting**: rejected — silently changes author bytes; explicit `{{ARTIFACT_LINK}}` substitution achieves single-publish random Links with zero surprise when unused.
+
+## Consequences
+
+- Each **Site** repo owns its Cloudflare secrets, fine-grained tokens, Artifact history, deploy workflow, and `site.config.json`; `artdrop` owns the Publisher CLI, generic docs (`VISION.md`, `GLOSSARY.md`, `CODING_STANDARDS.md`), ADRs, and bundled `skill/` installed via `artdrop skill install`.
+- `github.ts` and `fake-github.ts` speak REST only (no GraphQL). Sites without a manifest can seed `artifacts.json` once.
+- A Site repo may be toggled public or private by its owner; **Unlisted** holds only while the Site repo is private, and `artdrop status` surfaces repo visibility during setup/checks.

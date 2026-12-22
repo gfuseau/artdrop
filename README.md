@@ -1,0 +1,18 @@
+# artdrop
+
+The TypeScript **Publisher** (ADR 0001, ADR 0002): writes **Artifacts** into a **Site** repository through GitHub's API. Node and pnpm (pinned in `mise.toml`), run directly in development with no build step.
+
+    node src/cli.ts publish <file|dir> [name]
+
+- `src/cli.ts`: the command line (arguments, output contract, exit codes).
+- `src/input-files.ts`: reads publish's and update's input from disk.
+- `src/check-token.ts`: `pnpm run check-token`, proving a machine's token.
+- `src/core/`: the Publisher core: operations, input rules, publish checks and the change and deploy protocols; the `Repo` port (`repo.ts`) is what the adapter implements.
+- `src/github.ts`: the GitHub adapter, the only module that talks to GitHub.
+- `src/config.ts`: the Publisher config: target repo and branch, token lookup, environment hooks.
+
+Site facts are not here: each Site declares them in `site.config.json` at the root of its repository, read from the target branch through the API.
+
+Token: the lookup order is `foundToken` in `src/config.ts`; setting one up on a new machine is `docs/setup.md`.
+
+Checks: the commands are in `AGENTS.md` (Tooling commands). The tests run the real CLI as a process against a fake GitHub on 127.0.0.1 (`test/fake-github.ts`).

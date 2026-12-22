@@ -1,0 +1,25 @@
+{
+	"name": "artifact-publisher",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"bin": {
+		"artifact": "src/cli.ts"
+	},
+	"engines": {
+		"node": ">=26"
+	},
+	"scripts": {
+		"test": "node --test \"test/**/*.test.ts\"",
+		"typecheck": "tsc",
+		"lint": "node scripts/check-boundaries.ts",
+		"check-token": "node src/check-token.ts"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.11",
+		"typescript": "7.0.2"
+	},
+	"dependencies": {
+		"parse5": "8.1.1"
+	}
+}

@@ -1,0 +1,41 @@
+# CI for artdrop: type check, module boundaries, and tests. The tests drive the
+# CLI against a fake GitHub on 127.0.0.1: no secrets, no network, no real Site.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          version: 2026.11.6
+          install_args: node pnpm
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Module boundaries
+        run: pnpm run lint
+
+      - name: Test
+        run: pnpm test

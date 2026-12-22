@@ -1,0 +1,40 @@
+// Reading the input of publish and update from disk: a file (published as the
+// Artifact's index.html) or a folder, walked here. The rules over the files
+// read (index.html present, size limit) are the core's (core/input.ts); the
+// ones only the disk can tell (what is a file, a folder, a symlink) are here.
+// The input is never changed.
+
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { Failure } from './core/failures.ts';
+import { INDEX, requireIndex } from './core/input.ts';
+import type { InputFile } from './core/repo.ts';
+
+// readInput: the files of `path` (relative to the current directory), each with
+// its `origin` (the path as given, joined with the file's path in a folder) for
+// messages. Refuses a path that is neither a file nor a folder, a folder
+// without a top-level index.html, and any symlink inside a folder (it would be
+// published as its target, past the size check). A symlink given as the input
+// itself is followed.
+export async function readInput(path: string): Promise<InputFile[]> {
+	const abs = resolve(path);
+	const st = await stat(abs).catch(() => undefined);
+	if (st?.isFile()) return [{ path: INDEX, content: await readFile(abs), origin: path }];
+	if (!st?.isDirectory()) throw new Failure('refused', `not a file or folder: ${path}`);
+	const files: InputFile[] = [];
+	const walk = async (rel: string): Promise<void> => {
+		const entries = await readdir(join(abs, rel), { withFileTypes: true });
+		entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+		for (const e of entries) {
+			const relPath = rel ? `${rel}/${e.name}` : e.name;
+			const origin = join(path, relPath);
+			if (e.isSymbolicLink()) throw new Failure('refused', `refusing symlink ${origin}: put the real file in the folder`);
+			if (e.isDirectory()) await walk(relPath);
+			else if (e.isFile()) files.push({ path: relPath, content: await readFile(join(abs, relPath)), origin });
+			else throw new Failure('refused', `refusing ${origin}: not a regular file`);
+		}
+	};
+	await walk('');
+	requireIndex(files, path);
+	return files;
+}

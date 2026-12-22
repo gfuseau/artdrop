@@ -1,0 +1,4 @@
+# artdrop needs Node and pnpm (ADR 0001).
+[tools]
+node = "26.13.1"
+pnpm = "12.19.0"
