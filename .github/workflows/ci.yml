@@ -1,5 +1,7 @@
-# CI for artdrop: type check, module boundaries, and tests. The tests drive the
-# CLI against a fake GitHub on 127.0.0.1: no secrets, no network, no real Site.
+# CI for artdrop: type check, module boundaries, tests, and the npm package. The
+# tests drive the CLI against a fake GitHub on 127.0.0.1: no secrets, no network,
+# no real Site. The package's own test does the same with the packed, installed
+# binary, whose dependencies npm fetches. Nothing is published.
 name: CI
 
 on:
@@ -39,3 +41,12 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Build the package
+        run: pnpm run build
+
+      - name: Packed and installed, on the pinned Node
+        run: pnpm run smoke
+
+      - name: Packed and installed, on Node 22
+        run: mise exec node@22 -- pnpm run smoke

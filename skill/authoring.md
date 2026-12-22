@@ -1,6 +1,6 @@
 # Authoring an Artifact
 
-What makes a page good on this Site. `publish` and `update` check the sections marked (checked) on `index.html` and print one warning on stderr per problem; a warning never blocks. Fix warnings with an `update`.
+What makes a page good. `publish` and `update` check the sections marked (checked) on `index.html` and print one warning on stderr per problem; a warning never blocks. Fix warnings with an `update`.
 
 ## Self-contained
 
@@ -31,18 +31,19 @@ A pasted Link shows a card built from these tags in the `<head>`:
 ```html
 <meta property="og:title" content="…">
 <meta property="og:description" content="…">
-<meta property="og:url" content="<the Artifact's Link>">
-<meta property="og:image" content="<the Artifact's Link>og.jpg">
+<meta property="og:url" content="{{ARTIFACT_LINK}}">
+<meta property="og:image" content="{{ARTIFACT_LINK}}og.jpg">
 ```
 
-- The first three always. `og:url` is exactly the Artifact's Link, trailing slash included; a different one is warned about.
-- `og:image` only when the folder has an `og.jpg` (made per media.md). It must be an **absolute** `https://` URL: a relative one shows no preview, and is warned about.
-- A **Named** Link is known before you publish, so write the tags first. A random Link exists only once published: publish, put the printed Link in `og:url` (and `og:image`), then `update`. Until then the first publish warns about `og:url`.
+- Write `{{ARTIFACT_LINK}}` as it stands: `publish` and `update` replace each one in the top-level `index.html` with the Artifact's Link, trailing slash included. One publish is enough, for a random Link too. Other files are never changed, so keep it out of scripts and stylesheets beside the page.
+- The first three tags always. `og:url` has to be exactly the Artifact's Link; a different one is warned about.
+- `og:image` only when the folder has an `og.jpg` (made per [media.md](media.md)). It must be an **absolute** `https://` URL: a relative one shows no preview, and is warned about.
+- A page copied with `get` holds the real Link where the placeholder was. Leave it for an `update`; put the placeholder back to publish the page as a new Artifact.
 
 ## Media
 
-Images, audio, video and data that belong to the Artifact go in the folder beside `index.html` and are referenced by relative paths. Read media.md (Privacy) before adding photos or scans: published Media outlives `delete`.
+Images, audio, video and data that belong to the Artifact go in the folder beside `index.html` and are referenced by relative paths. Read [media.md](media.md) (Privacy) before adding photos or scans: published Media outlives `delete`.
 
 ## External resources
 
-A page may load public `https://` scripts, stylesheets, fonts and images from elsewhere; the Site sets no policy that blocks them. Prefer few, pin a version in the URL, and remember the page breaks if that host goes away. Anything that is a local file belongs in the folder as Media instead. Never put secrets in a page: every Link holder can read its source.
+A page may load public `https://` scripts, stylesheets, fonts and images from elsewhere. Prefer few, pin a version in the URL, and remember the page breaks if that host goes away. Anything that is a local file belongs in the folder as Media instead. Never put secrets in a page: every Link holder can read its source.

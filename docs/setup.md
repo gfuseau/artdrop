@@ -2,51 +2,72 @@
 
 What a machine needs before an agent can publish Artifacts with the Publisher (ADR 0001). The Publisher talks to GitHub's API with a token; it needs no clone of the Site repo.
 
-## 1. Create the token
+## 1. Install artdrop
+
+On Node 22 or later:
+
+```sh
+npm install -g artdrop     # or: pnpm add -g artdrop
+```
+
+`npx artdrop <command>` runs it without installing it, which is enough for the steps below but not for agents: the skill calls `artdrop` by name.
+
+To install a version that isn't on npm, from a checkout, see Install in `README.md`.
+
+## 2. Create the token
 
 On GitHub: Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
 
-- **Resource owner**: your GitHub account. **Repository access**: only select repositories → your **Site** repository (configured in `src/config.ts`).
+- **Resource owner**: your GitHub account. **Repository access**: only select repositories → your **Site** repository (for several Sites, one token each or one for all of them).
 - **Repository permissions**: Contents: **Read and write**; Actions: **Read-only**. Nothing else (Metadata read is added automatically).
 - **Expiration**: fine-grained tokens expire. Pick a date and write it down where you will see it (a calendar entry): after it, every command fails with GitHub's own auth message and the fix is a new token saved the same way.
 
 One token per machine keeps a lost machine's token revocable on its own.
 
-## 2. Save it
-
-The Publisher looks for the token in this order and uses the first it finds (the home is `src/config.ts`: `ENV`, `TOKEN_FILE`, `foundToken`):
-
-1. the environment variable `ARTIFACT_GITHUB_TOKEN`;
-2. the file `~/.config/artifact/token` (surrounding whitespace is trimmed). It must be mode 600: a file other users can read is refused;
-3. `gh auth token`, if the GitHub CLI is logged in. A fallback only: `gh`'s own token is broader than this one.
+## 3. Set up the Site
 
 ```sh
-mkdir -p ~/.config/artifact
-install -m 600 /dev/null ~/.config/artifact/token
-# paste the token, then Enter and Ctrl-D (it is not echoed to the screen history):
-cat > ~/.config/artifact/token
+artdrop setup
 ```
 
-## 3. Install Node, pnpm, and the Publisher's dependencies
+In a terminal it asks for the Site's name, its `owner/repo`, the branch it deploys from, whether it is the default Site, and the token, which stays hidden. It then saves them and checks the token on GitHub, as `artdrop status` does (step 4). Run it again to add a Site, or to change one or its token. A Site's name has the format of a Named Link.
+
+Without a terminal, or in a script, give the answers as options and pipe the token in. No command takes a token as an option.
 
 ```sh
-cd <your checkout of artdrop>
-mise trust && mise install        # Node and pnpm, pinned in mise.toml
-pnpm install --frozen-lockfile    # pinned in pnpm-lock.yaml
+artdrop setup --site main --repo your-name/your-site --token-stdin < token.txt
 ```
+
+- `--branch <branch>`: if left out, the branch the Site already has, or `main` for a new one.
+- `--default`: make it the default Site. The first one becomes it anyway.
+- `--shared-token`: use one token for every Site instead of one per Site. This Site's own stored token is removed.
+- Without `--token-stdin`, it keeps the token already found on the machine, `gh`'s included, and fails if there is none.
+
+Which Site a command targets is `targetSite` in `src/config.ts`, and which token it uses is `foundToken` there; `artdrop status` shows both for every Site. `setup` itself ignores `ARTDROP_SITE`. Don't rely on `gh`'s own token, the last one looked for: it is broader than this one.
+
+The Sites (`config.json`) and the stored tokens live in one folder: `~/.config/artdrop` by default on Linux (`configFolder` in `src/config.ts` says where elsewhere). Tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, readable by you only; one that other users can read is refused.
+
+A token saved while there is no keyring (over SSH to a desktop, say) goes to a file, and an older one in the keyring still wins once the keyring is back.
 
 ## 4. Check it works
 
 ```sh
-cd <checkout> && pnpm run check-token
+artdrop status
 ```
 
-It uses the Publisher's own token lookup and publishes nothing (its one write leaves no branch moved). Exit 0 and "The token can do everything the Publisher needs" mean a Publish will not fail on permissions; otherwise it stops at the first failing step and names what to fix.
+For every Site (or the one in `--site` or `ARTDROP_SITE`), it says where the token comes from and whether the repository is private or public, then uses each permission the Publisher needs once. It publishes nothing: its one write is a blob no commit holds. Exit 0 means a Publish will not fail on permissions; otherwise it exits 1, and each failed check says what to fix.
+
+A **public** repository works too, and gets a notice: its Artifacts stay `noindex`, but anyone can find their Links on GitHub, so they are not strictly Unlisted.
 
 ## 5. Install the skill
 
-Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. Install it as a symlink:
+Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. This copies it to `~/.agents/skills/artdrop`:
 
 ```sh
-ln -s <checkout>/skill ~/.agents/skills/gfuseau-artifact
+artdrop skill install
 ```
+
+- `--target <dir>`: the skill's own folder, for an agent that reads its skills elsewhere, such as `~/.claude/skills/artdrop`.
+- Run it again after updating `artdrop`, to update the skill too.
+- A folder that holds something else is refused. `--force` overwrites the files of the same name and keeps the others.
+- A symlink is always refused: remove it first.

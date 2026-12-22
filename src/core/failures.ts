@@ -6,11 +6,14 @@
 import type { Verb } from './change.ts';
 
 export type FailureKind =
-	// The input or name can't be published (bad file, taken name...): nothing committed.
+	// The input, name or folder given can't be used (bad file, taken name, a folder
+	// that holds something else...): nothing committed or written.
 	| 'refused'
-	// The Publisher's own config (an environment variable) is malformed: nothing attempted.
+	// The Publisher's own config (an environment variable, the configured Sites) is
+	// malformed or lacks the Site asked for: nothing attempted.
 	| 'config'
-	// get could not write the Artifact's files where asked (what it wrote is removed).
+	// A file could not be written on this machine: one of get's (what it wrote is
+	// removed), a stored token, the config, or the agent skill's.
 	| 'filesystem'
 	// No usable GitHub token.
 	| 'auth'
@@ -20,6 +23,8 @@ export type FailureKind =
 	| 'conflict'
 	// The Site config file is missing or malformed on the target branch.
 	| 'site-config'
+	// The Site's manifest is malformed, or of a version this Publisher doesn't know.
+	| 'manifest'
 	// The change is on the target branch, but its deploy run didn't confirm it live.
 	| 'deploy-unconfirmed';
 

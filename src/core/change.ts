@@ -1,6 +1,7 @@
 // The atomic change protocol: every change to the Site is one commit made
 // through the API. Read the branch head and what the change needs at it, build
-// one commit `<verb>: <slug>` on it, then move the branch without forcing. A
+// one commit `<verb>: <slug>` on it (the Artifact's files and its manifest
+// entry together), then move the branch without forcing. A
 // failure before the branch moves leaves nothing behind: the commit is never
 // reachable.
 //
@@ -12,7 +13,8 @@
 // live, never retried); otherwise the failure is shown as GitHub gave it.
 
 import { DeployUnconfirmed, Failure, GitHubFailure } from './failures.ts';
-import type { FolderEntry, Head, InputFile, Repo } from './repo.ts';
+import { MANIFEST_PATH, removeEntry, serialiseManifest, setEntry } from './manifest.ts';
+import type { FolderEntry, Head, InputFile, RemoteFile, Repo } from './repo.ts';
 import { linkFor, type SiteConfig } from './site.ts';
 
 // A change whose branch moved under it is rebuilt and retried this many times,
@@ -32,17 +34,9 @@ export type Verb = 'publish' | 'update' | 'delete';
 // Each verb as done, for messages ("nothing was published").
 export const DONE: Record<Verb, string> = { publish: 'published', update: 'updated', delete: 'deleted' };
 
-// commitMessage: the message of a change's commit, `<verb>: <slug>`. What
-// changed is read back from it (parseCommitMessage), so the two stay together.
+// commitMessage: the message of a change's commit.
 export function commitMessage(verb: Verb, slug: string): string {
 	return `${verb}: ${slug}`;
-}
-
-// parseCommitMessage: the verb and slug of a change's commit, or undefined
-// for any other commit.
-export function parseCommitMessage(message: string): { verb: Verb; slug: string } | undefined {
-	const m = message.match(/^(publish|update|delete): (\S+)/);
-	return m ? { verb: m[1] as Verb, slug: m[2]! } : undefined;
 }
 
 export interface Change {
@@ -50,6 +44,8 @@ export interface Change {
 	slug: string;
 	// The Artifact folder's new files; none removes the folder.
 	files: readonly InputFile[];
+	// What the Artifact folder holds now, when the plan had to look.
+	remote?: readonly RemoteFile[];
 	// The Artifact already is exactly this: nothing to commit, nothing to deploy.
 	unchanged?: boolean;
 }
@@ -73,7 +69,12 @@ export async function landChange(
 		const change = await plan(s);
 		if (change.unchanged) return { change, site: s.site, commit: undefined };
 		const folder = `${s.site.artifactFolder}/${change.slug}`;
-		const commit = await repo.createCommit(s.head, folder, change.files, commitMessage(change.verb, change.slug));
+		// Read at the head being built on, so a retry keeps the entries other
+		// machines wrote meanwhile.
+		const before = await repo.readManifest(s.head.commit);
+		const manifest = change.verb === 'delete' ? removeEntry(before, change.slug) : setEntry(before, change.slug, change.files);
+		const rootFiles = [{ path: MANIFEST_PATH, content: Buffer.from(serialiseManifest(manifest)) }];
+		const commit = await repo.createCommit(s.head, { folder, files: change.files, rootFiles, remote: change.remote }, commitMessage(change.verb, change.slug));
 		try {
 			await repo.moveBranch(commit);
 			return { change, site: s.site, commit };

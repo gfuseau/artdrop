@@ -1,13 +1,14 @@
-// Reading the input of publish and update from disk: a file (published as the
-// Artifact's index.html) or a folder, walked here. The rules over the files
-// read (index.html present, size limit) are the core's (core/input.ts); the
-// ones only the disk can tell (what is a file, a folder, a symlink) are here.
-// The input is never changed.
+// Reading the input of publish and update: from disk, a file (published as the
+// Artifact's index.html) or a folder, walked here; or a single page from stdin.
+// The rules over the files read (index.html present, sensitive names, size
+// limit) are the core's (core/input.ts); the ones only the disk can tell (what
+// is a file, a folder, a symlink) are here. The input is never changed.
 
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import { Failure } from './core/failures.ts';
-import { INDEX, requireIndex } from './core/input.ts';
+import { INDEX, refuseSensitiveName, requireIndex } from './core/input.ts';
 import type { InputFile } from './core/repo.ts';
 
 // readInput: the files of `path` (relative to the current directory), each with
@@ -15,11 +16,15 @@ import type { InputFile } from './core/repo.ts';
 // messages. Refuses a path that is neither a file nor a folder, a folder
 // without a top-level index.html, and any symlink inside a folder (it would be
 // published as its target, past the size check). A symlink given as the input
-// itself is followed.
+// itself is followed, unless the file it leads to is named like a secret.
 export async function readInput(path: string): Promise<InputFile[]> {
 	const abs = resolve(path);
 	const st = await stat(abs).catch(() => undefined);
-	if (st?.isFile()) return [{ path: INDEX, content: await readFile(abs), origin: path }];
+	if (st?.isFile()) {
+		const real = await realpath(abs);
+		if (basename(real) !== basename(abs)) refuseSensitiveName(real, `${path}, a symlink to ${real}`);
+		return [{ path: INDEX, content: await readFile(real), origin: path }];
+	}
 	if (!st?.isDirectory()) throw new Failure('refused', `not a file or folder: ${path}`);
 	const files: InputFile[] = [];
 	const walk = async (rel: string): Promise<void> => {
@@ -37,4 +42,12 @@ export async function readInput(path: string): Promise<InputFile[]> {
 	await walk('');
 	requireIndex(files, path);
 	return files;
+}
+
+// readStdin: the page on stdin, read to its end, as the Artifact's index.html.
+// Refuses an empty one: what was to write the page most likely failed.
+export async function readStdin(): Promise<InputFile[]> {
+	const content = await buffer(process.stdin);
+	if (content.byteLength === 0) throw new Failure('refused', 'stdin is empty: expected an HTML page');
+	return [{ path: INDEX, content, origin: 'stdin' }];
 }

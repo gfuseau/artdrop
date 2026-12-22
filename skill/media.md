@@ -12,7 +12,7 @@ About 200–300 KB each; one size, no srcset. Always `-auto-orient`: `cwebp` ign
 
 ## Privacy
 
-Published Media stays in git history even after `delete`. Check before you publish:
+Published Media stays in the Site's git history, even after an `update` without it or a `delete`. Check before you publish:
 
 1. Look at every document photo for names, ID numbers, addresses, card digits.
 2. Pixelate each one coarsely, with blocks at least as tall as the text.
@@ -47,7 +47,7 @@ Then convert as in Photos.
 magick best.jpg -auto-orient -resize 1200x630^ -gravity center -extent 1200x630 -strip -quality 80 og.jpg
 ```
 
-The `og:image` tag is in authoring.md (Link preview).
+The `og:image` tag is in [authoring.md](authoring.md) (Link preview).
 
 ## Layout
 

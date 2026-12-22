@@ -1,47 +1,116 @@
 ---
-name: gfuseau-artifact
-description: Use when the user asks to publish, update, delete or find a "gfuseau artifact" (or names a.gfuseau.com), e.g. "publish a gfuseau artifact". A plain "artifact" means the harness's own artifacts, not this.
+name: artdrop
+description: Publishes web pages to the user's own Site and returns a Link, with the artdrop CLI. Use when the user names artdrop, or asks to publish, update, copy, delete or find a page on their own Site or domain. A plain "artifact" means the harness's own artifacts, not this.
 ---
 
-# gfuseau-artifact
+# artdrop
 
-Publishes an **Artifact** (a self-contained web page) to the user's own **Site** and gives back a **Link**. Every Artifact is **Unlisted**: anyone holding the Link can open it, nobody can discover it.
+`artdrop` publishes an **Artifact** (a self-contained web page: one HTML file, or a folder) to a **Site** the user owns, and gives back its **Link**. A Site is a GitHub repository that deploys itself to the web; the CLI commits to it through GitHub's API, so it runs from any folder and needs no clone.
 
-`artifact` below means `node <checkout>/src/cli.ts`, where `<checkout>` is the `artdrop` checkout this skill folder (`<checkout>/skill`) is symlinked from. It is not on PATH. Run it from anywhere: it talks to GitHub's API with the user's token, after `pnpm install --frozen-lockfile` once in `<checkout>`. A machine that has never published needs the token set up first: see `<checkout>/docs/setup.md`. If a command fails with "no GitHub token", or an auth message from GitHub, tell the user to follow that guide; don't look for a token yourself.
+An Artifact is **Unlisted**: anyone holding the Link can open it, and nobody can discover it as long as the Site's repository is private.
 
-Publish, update and delete only when the user asks. Each one goes live for anyone holding the Link.
+Publish, update and delete only when the user asks: each one goes live for everyone holding the Link.
 
 ## Commands
 
 | Goal | Command |
 |---|---|
-| **Publish**, random Link (default) | `artifact publish <file\|dir>` |
-| **Publish**, **Named** Link | `artifact publish <file\|dir> <name>` |
-| Update (replaces the content at the same Link) | `artifact update <slug> <file\|dir>` |
-| **Get** a copy of an Artifact's files to edit | `artifact get <slug> <dir>` |
-| **Delete** (the Link stops working) | `artifact delete <slug>` |
-| Find | `artifact list <words>` |
+| **Publish**, random Link (default) | `artdrop publish <file\|dir>` |
+| **Publish** a page from stdin | `artdrop publish -` |
+| **Publish**, **Named** Link | `artdrop publish <file\|dir\|-> <name>` |
+| Update: replace everything at the same Link | `artdrop update <slug> <file\|dir>` |
+| **Get** a copy of the files, to edit | `artdrop get <slug> <dir>` |
+| **Delete**: the Link stops working, the files stay in git history | `artdrop delete <slug>` |
+| Find | `artdrop list <words>` |
+| Check the Sites, their tokens and permissions | `artdrop status` |
 
-- `<slug>` is the Link's last path segment, e.g. `k3m9x2vp` in `…/k3m9x2vp/`.
-- A single file is published as the Artifact's `index.html`. A folder needs a top-level `index.html`.
-- A file over the Site's size limit (`maxFileMiB` in the target Site's `site.config.json`) is refused, naming it. Symlinks inside a folder are refused.
-- Publish prototypes to a random Link, then Delete it once a version is chosen (Media stays in git history: media.md, Privacy).
-- Leave the Link random. Pass a name only when the user wants a readable Link (to share widely or print on a QR code). A Named Link is guessable, so say so when you use one. The name is lowercase letters, digits and single hyphens.
-- Publishing a name that exists is refused: use `update`.
-- To change an existing Artifact, `get` it first, edit, then `update`. `get` reads `main` through GitHub as it is now, and needs `<dir>` new or empty (missing parents are created); it prints that folder, absolute, last. That is a folder on disk, not a Link: never report it as one.
-- `list <words>` shows only Artifacts whose slug or title contains every word, newest change first. Search with words; run bare `list` only when the user wants everything (it caps at 20, `--all` lifts the cap). "Last updated" comes from the last 100 commits on `main`, so an Artifact untouched for longer shows `-` and sorts last. With nothing to show it prints `no Artifacts yet` or `no Artifacts match` and succeeds.
-- `update` with identical content prints `nothing changed` on stderr, the Link last, and deploys nothing. `delete <slug>` prints `deleted <slug>`, then the Link last.
-- If another machine changed the same Artifact meanwhile, `update` and `delete` fail with a conflict and commit nothing: `get` it again and redo the edit.
+`<slug>` is the Link's last path segment: `k3m9x2vp` in `https://…/k3m9x2vp/`.
+
+### What you publish
+
+- A single file, or stdin, becomes the Artifact's `index.html`. A folder needs a top-level `index.html`, and **every** file in it is published, hidden ones included: give it a folder that holds only the page and its Media.
+- A file named like a secret (`.env`, `.npmrc`, `credentials*`, private keys such as `id_rsa`, `*.pem`, `*.key`) is refused, because what is published stays in git history even after a delete. Take it out of the folder rather than renaming it, and tell the user; if it holds no secret, ask how they want it published. Only names are checked, so look for secrets inside the files yourself.
+- Symlinks inside a folder are refused, and so is a file over the Site's size limit.
+- For a page you generate, stdin saves a temporary file. Quote the heredoc's delimiter, so the shell leaves `$` and backticks alone:
+
+  ```sh
+  artdrop publish - <<'HTML'
+  <!doctype html>
+  …
+  HTML
+  ```
+
+  Only `publish` reads stdin; `update` needs a path.
+
+### Which Link
+
+Leave the Link random. Pass a name only when the user wants a readable Link (to share widely, or to print as a QR code), and tell them it can be guessed. A name is lowercase letters, digits and single hyphens. A name already taken is refused: change that Artifact with `update`, or pick another name.
+
+### Changing an Artifact
+
+`get` it into a new or empty folder, edit, then `update` with that whole folder: `update` removes every file you leave out. If the content is identical, `update` says `nothing changed` and deploys nothing.
+
+If someone changed the same Artifact while your `update` or `delete` ran, it fails with a conflict and commits nothing: `get` it again into another folder and redo the edit.
+
+### Finding an Artifact
+
+`list <words>` shows the Artifacts whose slug and title contain every word, newest change first, as `slug · title · date` (in UTC; `--json` gives the time too). It stops at 20; `--all` shows the rest. Finding none still exits 0.
+
+It prints slugs, not Links. Every Link of a Site is `https://<host>/<slug>/` with the same host: take the host from another Link of that Site, or from `linkBase` in `site.config.json` in its repository, which `artdrop status` names. Check that Link opens before you give it.
+
+## Which Site
+
+A command targets the Site in `--site <name>`, else the one in the `ARTDROP_SITE` environment variable, else the user's default. Leave it to the default unless the user names a Site, and pass the same `--site` to every later command on that Artifact: `no Artifact '<slug>'` can mean it is on another Site. `artdrop status` lists the Sites by name.
+
+A Site in a **public** repository works, but anyone can find its Links on GitHub; `status` says so. Tell the user before publishing anything sensitive there.
 
 ## Pages you write
 
-Read authoring.md before writing or editing a page: what makes a page good on this Site, the `<head>` tags a Link preview needs, where Media goes, and what `publish` and `update` warn about. When the Artifact includes photos, scans or PDF pages you prepare from originals, also read media.md before building.
+Read [authoring.md](authoring.md) before writing or editing a page: what makes it good on a phone and as a Link preview, and what `publish` and `update` warn about. Write `{{ARTIFACT_LINK}}` in `index.html` wherever the page needs its own Link, and the CLI fills it in.
 
-## Reporting
+Read [media.md](media.md) too before adding photos, scans or PDF pages: private details must go before they are published, since deleting doesn't remove them from git history.
 
-- For `publish`, `update` and `delete` the last output line is the Link: report it verbatim, and after `delete` as deleted, never as a working Link. For `get` it is the directory. Take every Link from CLI output, never from memory or by assembling one.
-- Check URLs with `curl -L`: `.html` paths answer 307 (`/<slug>/index.html` → `/<slug>/`).
-- Exit 2 means nothing was attempted (wrong arguments or a malformed setting). On any non-zero exit, relay the message the CLI printed.
-- A message about the deploy run (failed, cancelled, none appeared, gave up waiting) means the Link is not confirmed live: say that, with the Link the message names and the run URL. The Artifact may or may not be live.
-- The commit has already landed, so do not re-run the command: `publish` would duplicate the Artifact or fail "taken" for a Named Link, and `update` with the same content deploys nothing.
-- To retry, re-run the newest deploy run on `main` as the message says, never an older run: it would deploy an older Site.
+## Running and reporting
+
+- `publish`, `update` and `delete` wait until the change is live: usually minutes, but up to about 45 when deploys queue. Run them with a long timeout or in the background.
+- On success (exit 0) the last line on stdout is the Link: report it exactly as printed. After `delete`, say that Link no longer works. After `get` the last line is the folder on disk.
+- Lines on stderr starting `artdrop: warning:` are about the page, which was published anyway. Fix them with an `update`.
+- Exit 2: nothing was attempted (wrong arguments, or no such Site). Exit 1: it failed. Either way, relay the message, which says what happened and what to do.
+- **Not confirmed live**, or the command was cut off: the change may already be committed, so don't run it again (`publish` would make a second Artifact). For a message, follow its instructions and give the user the Link and the run's URL from it, as not confirmed. After a cut-off, look with `artdrop list <words>` first.
+
+### `--json`
+
+With `--json`, stdout is one JSON object. Use it when a program reads the result.
+
+| Command | Fields |
+|---|---|
+| `publish` | `site`, `slug`, `link`, `warnings` |
+| `update` | the same, and `changed` |
+| `get` | `site`, `slug`, `dir` |
+| `delete` | `site`, `slug`, `link` |
+| `list` | `site`, `total`, `rows` (`slug`, `title`, `updated`) |
+| `status` | `ok`, `sites`, `warnings` |
+
+Exit codes stay the same. A command that fails leaves stdout empty and explains on stderr; only `status` still prints its object, with `ok: false`.
+
+## Setting up
+
+Needed once per machine, when a command says `no Site configured` or `no GitHub token`. If `artdrop` itself is not found, ask the user to install it with `npm install -g artdrop` (Node 22 or later).
+
+The user needs a Site repository (artdrop doesn't create one) and a fine-grained GitHub token for it, with Contents: Read and write and Actions: Read-only. Ask them to run this in their own terminal; it asks for everything and hides the token:
+
+```sh
+artdrop setup
+```
+
+Keep the token out of the conversation: don't ask for it or look for one. If the user already has it in a file or a secret manager, pipe it in without printing it. No command takes a token as an option.
+
+```sh
+artdrop setup --site <name> --repo <owner/repo> --token-stdin < <token-file>
+```
+
+- `<name>` is what `--site` will take, in the same format as a Named Link. The first Site becomes the default; `--default` makes a later one the default.
+- `--branch <branch>` if the Site doesn't deploy from `main`; `--shared-token` to use one token for every Site.
+- Running it again for the same name changes that Site or its token.
+
+`setup` ends with the checks of `artdrop status`: a permission problem names the one that is missing. An invalid or expired token needs a new one, saved with `setup`.

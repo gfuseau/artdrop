@@ -1,8 +1,7 @@
 // list: the Site's Artifacts, newest change first, narrowed by words.
 
-import { artifactNames } from './names.ts';
 import type { Repo } from './repo.ts';
-import { artifactTitle, UNTITLED } from './title.ts';
+import { UNTITLED } from './title.ts';
 
 // Without `all`, list shows at most this many Artifacts.
 export const LIST_CAP = 20;
@@ -10,7 +9,7 @@ export const LIST_CAP = 20;
 export interface ArtifactRow {
 	slug: string;
 	title: string; // UNTITLED when it has none
-	updated: string; // YYYY-MM-DD, or '-' when unknown
+	updated: string; // ISO 8601: when it last changed
 }
 
 export interface Listed {
@@ -21,16 +20,10 @@ export interface Listed {
 // listArtifacts: every Artifact whose slug and title contain every word
 // (ignoring case), newest change first, ties by slug.
 export async function listArtifacts(repo: Repo, words: readonly string[], all: boolean): Promise<Listed> {
-	const { entries, indexHtml, updated } = await repo.listing();
 	const needles = words.map((w) => w.toLowerCase());
-	const found = artifactNames(entries).flatMap((slug) => {
-		const title = artifactTitle(indexHtml.get(slug) ?? '') || UNTITLED;
-		const haystack = `${slug} ${title}`.toLowerCase();
-		if (!needles.every((n) => haystack.includes(n))) return [];
-		const when = updated.get(slug);
-		return [{ slug, title, when: when ? Date.parse(when) : 0, updated: when ? new Date(when).toISOString().slice(0, 10) : '-' }];
-	});
-	found.sort((a, b) => b.when - a.when || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
-	const rows = found.map(({ slug, title, updated }) => ({ slug, title, updated }));
+	const rows = [...(await repo.readManifest())]
+		.map(([slug, { title, updated }]) => ({ slug, title: title || UNTITLED, updated }))
+		.filter(({ slug, title }) => needles.every((n) => `${slug} ${title}`.toLowerCase().includes(n)))
+		.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated) || (a.slug < b.slug ? -1 : 1));
 	return { rows: all ? rows : rows.slice(0, LIST_CAP), total: rows.length };
 }

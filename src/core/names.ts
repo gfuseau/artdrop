@@ -1,7 +1,6 @@
 // Artifact names: random slugs, the Named Link format, Reserved names, and what
 // in the Artifact folder counts as an Artifact or makes a name taken. Every
-// command that takes a name checks it here (checkName), and list reads the
-// Artifacts from here (artifactNames).
+// command that takes a name checks it here (checkName).
 
 import { randomInt } from 'node:crypto';
 import { Failure, NoSuchArtifact } from './failures.ts';
@@ -43,6 +42,8 @@ export function newSlug(next: SlugSource, taken: (slug: string) => boolean): str
 // A Named Link's name: lowercase letters, digits and single hyphens, none
 // leading or trailing. (Every random slug also has this format.)
 const NAMED_FORMAT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The same, for whoever gave a malformed one.
+export const NAMED_FORMAT_RULE = 'use lowercase letters, digits and single hyphens';
 
 export function isNamedFormat(name: string): boolean {
 	return NAMED_FORMAT.test(name);
@@ -64,7 +65,7 @@ export function isReserved(name: string, siteFiles: readonly string[]): boolean 
 // before the format: `index.html` is better refused as reserved than as malformed.
 export function checkName(name: string, siteFiles: readonly string[]): void {
 	if (isReserved(name, siteFiles)) throw new Failure('refused', `'${name}' is reserved for the Site's own files: pick another name`);
-	if (!isNamedFormat(name)) throw new Failure('refused', `'${name}' is not a valid name: use lowercase letters, digits and single hyphens`);
+	if (!isNamedFormat(name)) throw new Failure('refused', `'${name}' is not a valid name: ${NAMED_FORMAT_RULE}`);
 }
 
 // --- What is in the Artifact folder --------------------------------------------
@@ -75,8 +76,8 @@ export function siteFiles(entries: readonly FolderEntry[]): string[] {
 }
 
 // artifactNames: every Artifact: a folder in the Artifact folder whose name is
-// not Reserved. The one notion of "an Artifact" update, delete, get and list share.
-export function artifactNames(entries: readonly FolderEntry[]): string[] {
+// not Reserved.
+function artifactNames(entries: readonly FolderEntry[]): string[] {
 	const files = siteFiles(entries);
 	return entries.filter((e) => e.kind === 'folder' && !isReserved(e.name, files)).map((e) => e.name);
 }

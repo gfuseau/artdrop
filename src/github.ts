@@ -2,16 +2,20 @@
 // (fetch, no SDK). It implements the core's Repo port for one repo and branch.
 // Its base URL is configurable: the tests point it at the fake GitHub.
 
-import { parseCommitMessage } from './core/change.ts';
+import { isRegularFile, isUnchanged } from './core/blob.ts';
 import { Failure, GitHubFailure } from './core/failures.ts';
-import { INDEX } from './core/input.ts';
-import type { DeployRun, FolderEntry, Head, InputFile, Listing, Repo } from './core/repo.ts';
+import { type Manifest, MANIFEST_PATH, parseManifest } from './core/manifest.ts';
+import type { DeployRun, FolderChange, FolderEntry, Head, InputFile, RemoteFile, Repo } from './core/repo.ts';
 import { parseSiteConfig, SITE_CONFIG_PATH, type SiteConfig } from './core/site.ts';
 
 export const GITHUB_API_URL = 'https://api.github.com';
 
 // Following a cancelled deploy run looks at this many of the branch's newest runs.
 const RUNS_LISTED = 20;
+
+// Blobs are downloaded and uploaded this many at a time: GitHub limits how many
+// requests one user may have open.
+const BLOB_BATCH = 8;
 
 export interface GitHubOptions {
 	apiUrl: string;
@@ -24,7 +28,7 @@ export interface GitHubOptions {
 interface TreeEntry {
 	path: string;
 	type: string;
-	mode?: string;
+	mode: string;
 	sha: string;
 }
 interface RunJson {
@@ -35,53 +39,41 @@ interface RunJson {
 	html_url: string;
 }
 
-// The one query of `list`: the Site config's text, the branch's last 100
-// commits (their messages say which Artifact each changed, and when), and its
-// tree down to <folder>/<folder>/<file> with each file's text.
-const LIST_QUERY = `query ListArtifacts($owner: String!, $name: String!, $ref: String!, $config: String!) {
-  repository(owner: $owner, name: $name) {
-    config: object(expression: $config) { ... on Blob { text } }
-    ref(qualifiedName: $ref) {
-      target {
-        ... on Commit {
-          history(first: 100) { nodes { message committedDate } }
-          tree { entries { name type object { ... on Tree { entries { name type object { ... on Tree { entries { name type object { ... on Blob { text } } } } } } } } } }
-        }
-      }
-    }
-  }
-}`;
-
-interface ListEntry {
-	name: string;
-	type: string;
-	object?: { text?: string | null; entries?: ListEntry[] } | null;
-}
-interface ListData {
-	repository: null | {
-		config: null | { text?: string };
-		ref: null | { target: { history: { nodes: { message: string; committedDate: string }[] }; tree: { entries: ListEntry[] } } };
-	};
-}
-
 export class GitHub implements Repo {
 	private readonly opts: GitHubOptions;
 	readonly branch: string;
+	// The branch in a URL path: its slashes stay, the rest is encoded.
+	private readonly ref: string;
 	constructor(opts: GitHubOptions) {
 		this.opts = opts;
 		this.branch = opts.branch;
+		this.ref = `heads/${opts.branch.split('/').map(encodeURIComponent).join('/')}`;
 	}
 
 	async head(): Promise<Head> {
-		const ref = await this.json<{ object: { sha: string } }>('GET', `git/ref/heads/${this.opts.branch}`);
-		const commit = await this.json<{ tree: { sha: string } }>('GET', `git/commits/${ref.object.sha}`);
-		return { commit: ref.object.sha, tree: commit.tree.sha };
+		const sha = await this.branchCommit();
+		const commit = await this.json<{ tree: { sha: string } }>('GET', `git/commits/${sha}`);
+		return { commit: sha, tree: commit.tree.sha };
+	}
+
+	// branchCommit: the target branch's head commit.
+	private async branchCommit(): Promise<string> {
+		return (await this.json<{ object: { sha: string } }>('GET', `git/ref/${this.ref}`)).object.sha;
 	}
 
 	async readSiteConfig(commit: string): Promise<SiteConfig> {
-		const res = await this.request('GET', `contents/${SITE_CONFIG_PATH}?ref=${commit}`, undefined, 'application/vnd.github.raw+json', [404]);
-		if (res.status === 404) throw new Failure('site-config', `no ${SITE_CONFIG_PATH} at the root of ${this.where()}`);
-		return parseSiteConfig(await res.text());
+		const text = await this.rootFile(SITE_CONFIG_PATH, commit);
+		if (text === undefined) throw new Failure('site-config', `no ${SITE_CONFIG_PATH} at the root of ${this.where()}`);
+		return parseSiteConfig(text);
+	}
+
+	async readManifest(commit?: string): Promise<Manifest> {
+		const text = await this.rootFile(MANIFEST_PATH, commit ?? this.opts.branch);
+		if (text !== undefined) return parseManifest(text);
+		// GitHub also answers 404 for a missing repo or branch, and to a token
+		// without access: only a branch that can be read makes this an empty Site.
+		if (commit === undefined) await this.branchCommit();
+		return new Map();
 	}
 
 	async listFolder(tree: string, folder: string): Promise<FolderEntry[]> {
@@ -91,12 +83,10 @@ export class GitHub implements Repo {
 		return (await this.tree(sha)).map((e) => ({ name: e.path, kind: e.type === 'tree' ? 'folder' : 'file', id: e.sha }));
 	}
 
-	// folderEntries: every file entry under a folder of a tree, recursively
-	// (none if the folder is absent).
-	private async folderEntries(tree: string, folder: string): Promise<TreeEntry[]> {
+	async listFiles(tree: string, folder: string): Promise<RemoteFile[]> {
 		const sha = await this.folderSha(tree, folder);
 		if (sha === undefined) return [];
-		return (await this.tree(sha, true)).filter((e) => e.type !== 'tree');
+		return (await this.tree(sha, true)).filter((e) => e.type !== 'tree').map((e) => ({ path: e.path, id: e.sha, mode: e.mode }));
 	}
 
 	// folderSha: the tree of `folder` (slash-separated) inside a tree, walked
@@ -112,63 +102,35 @@ export class GitHub implements Repo {
 	}
 
 	async readFolder(tree: string, folder: string): Promise<InputFile[]> {
-		const blobs = await this.folderEntries(tree, folder);
-		const odd = blobs.find((e) => e.type !== 'blob' || e.mode === '120000');
+		const remote = await this.listFiles(tree, folder);
+		const odd = remote.find((r) => !isRegularFile(r));
 		if (odd) throw new Failure('refused', `${folder}/${odd.path} is not a regular file (a symlink or submodule): it can't be copied`);
-		const files: InputFile[] = [];
-		for (let i = 0; i < blobs.length; i += 8) {
-			const batch = blobs.slice(i, i + 8);
-			const got = await Promise.all(batch.map((e) => this.json<{ content: string }>('GET', `git/blobs/${e.sha}`)));
-			batch.forEach((e, j) => files.push({ path: e.path, content: Buffer.from(got[j]!.content, 'base64') }));
-		}
-		return files;
+		return inBatches(remote, async (r) => {
+			const blob = await this.json<{ content: string }>('GET', `git/blobs/${r.id}`);
+			return { path: r.path, content: Buffer.from(blob.content, 'base64') };
+		});
 	}
 
-	// listing: `list`'s one request. The Artifact folder is a Site fact read in
-	// the same request, so the query takes the branch's tree down to the files
-	// of the folders two levels below the root (<artifactFolder>/<slug>/<file>),
-	// and the folder is picked from it once the Site config is read.
-	async listing(): Promise<Listing> {
-		const { branch, owner, repo } = this.opts;
-		const data = await this.graphql<ListData>(LIST_QUERY, { owner, name: repo, ref: `refs/heads/${branch}`, config: `${branch}:${SITE_CONFIG_PATH}` });
-		const repository = data.repository;
-		if (!repository?.ref) throw new Failure('github', `no branch ${branch} in ${owner}/${repo}`);
-		if (!repository.config?.text) throw new Failure('site-config', `no ${SITE_CONFIG_PATH} at the root of ${this.where()}`);
-		const site = parseSiteConfig(repository.config.text);
-		if (site.artifactFolder.includes('/')) throw new Failure('site-config', `${SITE_CONFIG_PATH}: "artifactFolder" must be one folder at the root to be listed`);
-		const { tree, history } = repository.ref.target;
-		const folder = tree.entries.find((e) => e.name === site.artifactFolder && e.type === 'tree');
-		const children = folder?.object?.entries ?? [];
-		const entries: FolderEntry[] = children.map((e) => ({ name: e.name, kind: e.type === 'tree' ? 'folder' : 'file' }));
-		const indexHtml = new Map<string, string>();
-		for (const e of children) {
-			const text = e.object?.entries?.find((f) => f.name === INDEX && f.type === 'blob')?.object?.text;
-			if (e.type === 'tree' && text != null) indexHtml.set(e.name, text);
-		}
-		const updated = new Map<string, string>();
-		for (const { message, committedDate } of history.nodes) {
-			// A delete is not a change to a listed Artifact: only publish and update count.
-			const c = parseCommitMessage(message);
-			if (c && c.verb !== 'delete' && !updated.has(c.slug)) updated.set(c.slug, committedDate);
-		}
-		return { site, entries, indexHtml, updated };
-	}
-
-	async createCommit(base: Head, folder: string, files: readonly InputFile[], message: string): Promise<string> {
-		const blobs = await Promise.all(
-			files.map((f) =>
-				this.json<{ sha: string }>('POST', 'git/blobs', { content: Buffer.from(f.content).toString('base64'), encoding: 'base64' }),
-			),
+	async createCommit(base: Head, change: FolderChange, message: string): Promise<string> {
+		const { folder, files, rootFiles = [] } = change;
+		const remote = change.remote ?? (await this.listFiles(base.tree, folder));
+		const byPath = new Map(remote.map((r) => [r.path, r]));
+		// base_tree carries every path not named here: an unchanged file stays as
+		// it is, its blob reused.
+		const changed = files.filter((f) => !isUnchanged(f, byPath.get(f.path)));
+		const uploads = [...changed.map((f) => ({ path: `${folder}/${f.path}`, content: f.content })), ...rootFiles];
+		const blobs = await inBatches(uploads, (f) =>
+			this.json<{ sha: string }>('POST', 'git/blobs', { content: Buffer.from(f.content).toString('base64'), encoding: 'base64' }),
 		);
 		// Files the folder has now and the new version lacks are deleted one by
 		// one (sha null): deleting each file is what GitHub documents.
 		const kept = new Set(files.map((f) => f.path));
-		const gone = (await this.folderEntries(base.tree, folder)).filter((e) => !kept.has(e.path));
+		const gone = remote.filter((r) => !kept.has(r.path));
 		const tree = await this.json<{ sha: string }>('POST', 'git/trees', {
 			base_tree: base.tree,
 			tree: [
-				...files.map((f, i) => ({ path: `${folder}/${f.path}`, mode: '100644', type: 'blob', sha: blobs[i]!.sha })),
-				...gone.map((e) => ({ path: `${folder}/${e.path}`, mode: e.mode ?? '100644', type: 'blob', sha: null })),
+				...uploads.map((f, i) => ({ path: f.path, mode: '100644', type: 'blob', sha: blobs[i]!.sha })),
+				...gone.map((r) => ({ path: `${folder}/${r.path}`, mode: r.mode, type: 'blob', sha: null })),
 			],
 		});
 		const commit = await this.json<{ sha: string }>('POST', 'git/commits', { message, tree: tree.sha, parents: [base.commit] });
@@ -176,7 +138,7 @@ export class GitHub implements Repo {
 	}
 
 	async moveBranch(commit: string): Promise<void> {
-		await this.json('PATCH', `git/refs/heads/${this.opts.branch}`, { sha: commit, force: false });
+		await this.json('PATCH', `git/refs/${this.ref}`, { sha: commit, force: false });
 	}
 
 	async contains(ancestor: string, commit: string): Promise<boolean> {
@@ -201,14 +163,14 @@ export class GitHub implements Repo {
 		return toRun(await this.json<RunJson>('GET', `actions/runs/${id}`));
 	}
 
-	// probeWrite: proves Contents write with a harmless write: an unreferenced
-	// blob (no ref moves, nothing is published; GitHub garbage-collects it).
+	// probeWrite: writes a blob no commit holds (GitHub garbage-collects it).
 	async probeWrite(): Promise<void> {
-		await this.json('POST', 'git/blobs', { content: 'artifact token check', encoding: 'utf-8' });
+		await this.json('POST', 'git/blobs', { content: 'artdrop status check', encoding: 'utf-8' });
 	}
 
-	async webUrl(): Promise<string> {
-		return (await this.json<{ html_url: string }>('GET', '')).html_url;
+	async repository(): Promise<{ webUrl: string; private: boolean }> {
+		const repo = await this.json<{ html_url: string; private: boolean }>('GET', '');
+		return { webUrl: repo.html_url, private: repo.private };
 	}
 
 	// --- HTTP ---
@@ -217,19 +179,19 @@ export class GitHub implements Repo {
 		return `${this.opts.owner}/${this.opts.repo}@${this.opts.branch}`;
 	}
 
+	// rootFile: the text of a file at the root of the repo at a ref (a commit or
+	// a branch); undefined if GitHub finds none (404).
+	private async rootFile(path: string, ref: string): Promise<string | undefined> {
+		const res = await this.request('GET', `contents/${path}?${new URLSearchParams({ ref })}`, undefined, 'application/vnd.github.raw+json', [404]);
+		return res.status === 404 ? undefined : res.text();
+	}
+
 	// tree: a tree's entries (with `recursive`, every entry under it, by path).
 	// GitHub truncates very large trees: that is a failure, never a partial answer.
 	private async tree(sha: string, recursive = false): Promise<TreeEntry[]> {
 		const t = await this.json<{ tree: TreeEntry[]; truncated: boolean }>('GET', `git/trees/${sha}${recursive ? '?recursive=1' : ''}`);
 		if (t.truncated) throw new Failure('github', `GitHub truncated the listing of tree ${sha}`);
 		return t.tree;
-	}
-
-	private async graphql<T>(query: string, variables: Record<string, string>): Promise<T> {
-		const res = await this.request('POST', 'graphql', { query, variables }, undefined, [], `${this.opts.apiUrl}/graphql`);
-		const body = (await res.json()) as { data?: T; errors?: { message: string }[] };
-		if (body.errors?.length || !body.data) throw new GitHubFailure(res.status, `GitHub answered the GraphQL request with an error: ${body.errors?.map((e) => e.message).join('; ') ?? 'no data'}`);
-		return body.data;
 	}
 
 	private async json<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
@@ -245,8 +207,8 @@ export class GitHub implements Repo {
 		body?: unknown,
 		accept = 'application/vnd.github+json',
 		allow: number[] = [],
-		url = `${this.opts.apiUrl}/repos/${this.opts.owner}/${this.opts.repo}${path && `/${path}`}`,
 	): Promise<Response> {
+		const url = `${this.opts.apiUrl}/repos/${this.opts.owner}/${this.opts.repo}${path && `/${path}`}`;
 		let res: Response;
 		try {
 			res = await fetch(url, {
@@ -255,7 +217,7 @@ export class GitHub implements Repo {
 					accept,
 					authorization: `Bearer ${this.opts.token}`,
 					'x-github-api-version': '2022-11-28',
-					'user-agent': 'artifact-publisher',
+					'user-agent': 'artdrop',
 					...(body === undefined ? {} : { 'content-type': 'application/json' }),
 				},
 				body: body === undefined ? undefined : JSON.stringify(body),
@@ -273,6 +235,16 @@ export class GitHub implements Repo {
 		}
 		return res;
 	}
+}
+
+// inBatches: every item's answer, in order, asking BLOB_BATCH at a time. The
+// first failure stops it: no later batch starts.
+async function inBatches<T, R>(items: readonly T[], ask: (item: T) => Promise<R>): Promise<R[]> {
+	const answers: R[] = [];
+	for (let i = 0; i < items.length; i += BLOB_BATCH) {
+		answers.push(...(await Promise.all(items.slice(i, i + BLOB_BATCH).map(ask))));
+	}
+	return answers;
 }
 
 function toRun(r: RunJson): DeployRun {

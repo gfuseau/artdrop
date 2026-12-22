@@ -1,4 +1,4 @@
-// `artifact get <slug> <dir>`, driven as a black box against the fake GitHub.
+// `artdrop get <slug> <dir>`, driven as a black box against the fake GitHub.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -111,7 +111,7 @@ test('get: names that are not Artifacts are refused: Site files, _ and . names, 
 	for (const name of ['index', '404', 'robots', '_headers', '.hidden', 'Bad_Name', smokeUnknownName()]) {
 		const r = await w.run(['get', name, out]);
 		assert.equal(r.code, 1, name);
-		assert.match(r.stderr, /^artifact: /, name);
+		assert.match(r.stderr, /^artdrop: /, name);
 		assert.match(r.stderr, /reserved|not a valid name/, name);
 		assert.equal(existsSync(out), false, name);
 	}
@@ -200,7 +200,7 @@ test('get: wrong number of arguments prints usage', async (t) => {
 	const w = await world(t);
 	const r = await w.run(['get', 'car-sale']);
 	assert.equal(r.code, 2);
-	assert.match(r.stderr, /usage: artifact get <slug> <dir>/);
+	assert.match(r.stderr, /usage: artdrop get <slug> <dir>/);
 });
 
 // --- A failed or interrupted copy leaves nothing ---------------------------------
