@@ -2,7 +2,7 @@
 // box. HOME is always a temporary folder.
 
 import assert from 'node:assert/strict';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runCli, world } from './helpers.ts';
@@ -33,8 +33,76 @@ test('skill install: with no Site and no token, the skill lands in ~/.agents/ski
 	assert.deepEqual(readdirSync(home), ['.agents']);
 });
 
+test('skill install: with a ~/.claude, Claude Code gets a link to the same copy, and running it again keeps it', async (t) => {
+	const w = await world(t);
+	mkdirSync(join(w.home, '.claude'));
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	const link = join(w.home, '.claude', 'skills', 'artdrop');
+	for (let i = 0; i < 2; i++) {
+		const r = await w.run(['skill', 'install']);
+		assert.equal(r.code, 0, r.stderr);
+		assert.equal(r.stderr, '');
+		assert.equal(r.stdout, `linked for Claude Code: ${link}\n${folder}\n`);
+		assert.equal(realpathSync(link), realpathSync(folder));
+		assert.deepEqual(filesOf(link), bundled());
+	}
+});
+
+for (const [what, make] of [
+	['another skill', (link: string) => (mkdirSync(link), writeFileSync(join(link, 'SKILL.md'), OTHER_SKILL))],
+	['a dangling symlink', (link: string) => symlinkSync('nowhere', link)],
+] as const) {
+	test(`skill install: ${what} in ~/.claude/skills/artdrop is left alone, with a warning, and the skill is installed`, async (t) => {
+		const w = await world(t);
+		const link = join(w.home, '.claude', 'skills', 'artdrop');
+		mkdirSync(join(link, '..'), { recursive: true });
+		make(link);
+		const before = lstatSync(link).ino;
+		const r = await w.run(['skill', 'install']);
+		assert.equal(r.code, 0, r.stderr);
+		const folder = join(w.home, '.agents', 'skills', 'artdrop');
+		assert.equal(r.stdout, `${folder}\n`);
+		assert.deepEqual(filesOf(folder), bundled());
+		assert.ok(r.stderr.startsWith(`artdrop: warning: Claude Code reads ${link}, `), r.stderr);
+		assert.equal(lstatSync(link).ino, before);
+	});
+}
+
+test('skill install: a ~/.claude/skills that is a file is left alone, with a warning, and the skill is installed', async (t) => {
+	const w = await world(t);
+	const file = join(w.home, '.claude', 'skills');
+	mkdirSync(join(w.home, '.claude'));
+	writeFileSync(file, 'mine\n');
+	const r = await w.run(['skill', 'install']);
+	assert.equal(r.code, 0, r.stderr);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	assert.equal(r.stdout, `${folder}\n`);
+	assert.deepEqual(filesOf(folder), bundled());
+	assert.match(r.stderr, /^artdrop: warning: can't link the skill in /);
+	assert.equal(readFileSync(file, 'utf8'), 'mine\n');
+});
+
+test('skill install: a ~/.claude that leads to a folder gets the link there, and one that is a file is ignored', async (t) => {
+	const w = await world(t);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	const claude = join(w.home, '.claude');
+	writeFileSync(claude, 'mine\n');
+	const ignored = await w.run(['skill', 'install']);
+	assert.deepEqual([ignored.code, ignored.stdout, ignored.stderr], [0, `${folder}\n`, '']);
+	assert.equal(readFileSync(claude, 'utf8'), 'mine\n');
+
+	const elsewhere = join(w.dir, 'dotfiles');
+	mkdirSync(elsewhere);
+	rmSync(claude);
+	symlinkSync(elsewhere, claude);
+	const linked = await w.run(['skill', 'install']);
+	assert.equal(linked.code, 0, linked.stderr);
+	assert.equal(realpathSync(join(elsewhere, 'skills', 'artdrop')), realpathSync(folder));
+});
+
 test("skill install: --target is the skill's own folder, made with its missing parents, and HOME is left alone", async (t) => {
 	const w = await world(t);
+	mkdirSync(join(w.home, '.claude'));
 	const before = readdirSync(w.home);
 	const r = await w.run(['skill', 'install', '--target', 'deep/er/my-skill']);
 	assert.equal(r.code, 0, r.stderr);
@@ -42,6 +110,7 @@ test("skill install: --target is the skill's own folder, made with its missing p
 	assert.equal(r.lastLine, folder);
 	assert.deepEqual(filesOf(folder), bundled());
 	assert.deepEqual(readdirSync(w.home), before);
+	assert.deepEqual(readdirSync(join(w.home, '.claude')), []);
 	assert.deepEqual(w.fake.requests, []);
 });
 

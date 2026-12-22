@@ -18,10 +18,11 @@ function makeFolderWith(w: World, name: string, extra: string[]): string {
 }
 
 const SENSITIVE = [
-	'.env', '.env.local', '.env.production.local', '.npmrc', '.pypirc', '.netrc',
+	'.env', '.env.local', '.env.production.local', '.npmrc', '.pypirc', '.netrc', '.envrc', '.pgpass', '.git-credentials', '.htpasswd',
 	'credentials', 'credentials.json', 'credentials-old.txt',
-	'id_rsa', 'id_ed25519', 'id_dsa',
-	'server.pem', 'server.key', 'cert.p12', 'cert.pfx',
+	'secrets.json', 'secret.yaml', 'secrets.yml', 'secrets.toml', 'secrets.env',
+	'id_rsa', 'id_ed25519', 'id_dsa', 'id_ecdsa', 'id_ed25519_sk',
+	'server.pem', 'server.key', 'cert.p12', 'cert.pfx', 'app.jks', 'app.keystore', 'login.ppk', 'passwords.kdbx', 'work.ovpn',
 	'.ENV', 'Credentials.JSON', 'ID_RSA', 'Server.PEM',
 ];
 
@@ -101,7 +102,7 @@ test('publish: a symlink to a harmless file is followed', async (t) => {
 
 test('publish: names that only resemble a secret are published, and so is a file in a folder named like one', async (t) => {
 	const w = await world(t);
-	const names = ['.environment', 'my.env', 'my-credentials.txt', 'id_rsa.pub', 'keys.txt', 'key', 'a.pem.txt', 'secret.txt', 'credentials/photo.txt'];
+	const names = ['.environment', 'my.env', 'my-credentials.txt', 'id_rsa.pub', 'keys.txt', 'key', 'a.pem.txt', 'secret.txt', 'secrets.html', 'secret-santa.json', 'credentials/photo.txt'];
 	const r = await w.run(['publish', makeFolderWith(w, 'folder', names), 'lookalikes']);
 	assert.equal(r.code, 0, r.stderr);
 	for (const n of names) assert.ok(w.fake.readFile(`${SITE.artifactFolder}/lookalikes/${n}`), n);
