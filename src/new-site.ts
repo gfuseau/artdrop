@@ -1,7 +1,7 @@
 // `artdrop new-site <dir> <address>`: writes the Starter kit bundled with this
 // Publisher (site-kit/), the files a new Site begins with, set to its address.
-// It needs no Site and no token, and puts nothing online: README.md, Quick
-// start, says what comes next.
+// It needs no Site and no token, and puts nothing online: docs/setup.md says
+// what comes next.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';

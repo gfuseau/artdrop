@@ -57,9 +57,9 @@ function freshMachine(w: World): Record<string, string> {
 	};
 }
 
-test('package: it holds the one compiled file, the skill and the Starter kit, beside what npm always adds', () => {
+test('package: it holds the one compiled file, the setup guide, the skill and the Starter kit, beside what npm always adds', () => {
 	const files = readdirSync(installed, { recursive: true, encoding: 'utf8' }).filter((f) => !f.startsWith('node_modules') && statSync(join(installed, f)).isFile());
-	assert.deepEqual(files.sort(), ['LICENSE', 'README.md', 'dist/cli.js', 'package.json', ...SKILL_FILES.map((f) => `skill/${f}`), ...KIT_FILES.map((f) => `site-kit/${f}`)].sort());
+	assert.deepEqual(files.sort(), ['LICENSE', 'README.md', 'dist/cli.js', 'docs/setup.md', 'package.json', ...SKILL_FILES.map((f) => `skill/${f}`), ...KIT_FILES.map((f) => `site-kit/${f}`)].sort());
 });
 
 test('package: publish makes an Artifact live, list finds it and status passes every check', async (t) => {

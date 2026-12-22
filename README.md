@@ -33,127 +33,15 @@ you or your agent -> artdrop -> your Site repo (GitHub API) -> Actions deploy ->
 3. Your repo's GitHub Actions workflow deploys the static files to Cloudflare on push.
 4. `artdrop` waits for that workflow run to succeed and prints the live Link.
 
-## Quick start
+## Get started
 
-From nothing to a published page. You can do it yourself, or tell your agent: *"Set me up with artdrop, following its README."* **You** marks the steps an agent must leave to the person; the agent does the rest.
+Tell your agent:
 
-You need a [GitHub](https://github.com/signup) account, a [Cloudflare](https://dash.cloudflare.com/sign-up) account (both free), and on your machine:
-
-- **Node 22 or later.** Tested on Linux only for now; macOS and Windows are untested.
-- **`git`**, with your name and email set.
-- **[`gh`](https://cli.github.com)**, signed in, with the `workflow` scope. Check with `gh auth status`:
-  - Not installed: [install it](https://github.com/cli/cli#installation), or see [Without gh](#without-gh).
-  - Not signed in: **you** run `gh auth login --web --git-protocol https --scopes workflow` in your own terminal, open the link it shows, and type its code.
-  - Signed in without that scope: **you** run `gh auth refresh --scopes workflow`, the same way.
-
-### 1. Install
-
-```sh
-npm install -g artdrop     # or: pnpm add -g artdrop
+```text
+Set me up with artdrop, following https://github.com/gfuseau/artdrop/blob/main/docs/setup.md
 ```
 
-A global install, because agents call `artdrop` by name. To install from a local checkout, see [Installing from a checkout](#installing-from-a-checkout).
-
-### 2. Gather what only you can give
-
-An agent should ask for all of it at once:
-
-- **A name for the Site**, such as `pages`: lowercase letters, digits and hyphens. It becomes the repository's name and the first part of every Link. Pick one that no Worker in your Cloudflare account has: the deploy would replace that Worker.
-- **Your account ID and your `workers.dev` subdomain** (`alice` in `alice.workers.dev`), both on Cloudflare's [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page. A new Cloudflare account may have to choose its subdomain there first.
-- **A Cloudflare API token**: open [this form](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=artdrop), already filled in with the one permission it needs (Workers Scripts: Edit). Change **All accounts** to your own account, and create it. Keep it for step 3, and **never paste it in a chat with an agent**. For an address on your own domain it needs more: see [Your own domain](#your-own-domain).
-
-### 3. Create your Site
-
-Your Site is a private GitHub repository that deploys itself to Cloudflare. With the Site's name for `pages` and your subdomain for `your-subdomain`:
-
-```sh
-artdrop new-site pages pages.your-subdomain.workers.dev
-cd pages
-git init -b main && git add -A && git commit -m "New Site"
-gh repo create pages --private --source . --remote origin
-gh secret set CLOUDFLARE_ACCOUNT_ID --body "<your account ID>"
-```
-
-**You** save the Cloudflare token, in your own terminal. It asks for the token and keeps it hidden:
-
-```sh
-gh secret set CLOUDFLARE_API_TOKEN --repo <your GitHub name>/pages
-```
-
-Then put it online, and wait for the first deploy, a minute or two:
-
-```sh
-gh auth setup-git
-git push -u origin main
-until run=$(gh run list --workflow site.yml --json databaseId --jq '.[0].databaseId // empty') && [ -n "$run" ]; do sleep 5; done
-gh run watch --exit-status "$run"
-```
-
-| If | Then |
-|---|---|
-| The deploy fails on the token or the account | Set the wrong secret again (the token: **you**, as above), then `gh run rerun "$run"` |
-| The last check says the address doesn't answer | Correct `linkBase` in `site.config.json`, commit and push |
-
-Once it is online you can delete the local folder: `artdrop` writes to GitHub directly.
-
-### 4. Connect artdrop and your agents
-
-```sh
-artdrop setup --site main --repo <your GitHub name>/pages < /dev/null
-artdrop skill install
-```
-
-- `main` is what artdrop calls this Site on this machine, for `--site main` when you have several.
-- `setup` checks that everything works. It uses `gh`'s own sign-in, so there is no token to create; `< /dev/null` keeps it from asking questions. On a server or a shared machine, give it [a token of its own](#a-limited-github-token) instead, which reaches only this repository.
-- `skill install` copies the agent skill to `~/.agents/skills/artdrop` and, when `~/.claude` exists, links it for Claude Code. Run it again after updating `artdrop`.
-- `artdrop status` repeats the checks at any time, and publishes nothing.
-
-### 5. Publish your first page
-
-```sh
-artdrop publish page.html             # random Link
-artdrop publish ./my-folder demo      # Named Link: https://pages.your-subdomain.workers.dev/demo/
-```
-
-It waits for the deploy, about half a minute, then prints the Link. `update` and `delete` wait too.
-
-## Other ways to set up
-
-### Your own domain
-
-Use a domain that is already on your Cloudflare account: `artdrop new-site pages pages.example.com`. The Cloudflare token also needs, for that domain's zone, **Workers Routes: Edit** and **DNS: Edit**. Decide early, because a new address breaks the Links already shared.
-
-### Without gh
-
-1. Do steps 1 and 2, then the first three lines of step 3: `artdrop new-site`, `cd` and `git`.
-2. **You** create an empty private repository on [github.com/new](https://github.com/new), with no README.
-3. **You** add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets there, under **Settings → Secrets and variables → Actions**.
-4. **You** push, from the new folder in your own terminal: `git remote add origin <its SSH URL>`, then `git push -u origin main`. This needs an [SSH key on GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh). The repository's **Actions** tab shows the deploy.
-5. **You** connect artdrop with [a limited token](#a-limited-github-token). Then run `artdrop skill install`, and step 5.
-
-### A limited GitHub token
-
-**You** create it on GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-
-- **Repository access:** Only select repositories → your Site's.
-- **Permissions:** **Contents: Read and write** and **Actions: Read-only**.
-- It expires: note the date.
-
-Then **you** run `artdrop setup` in your own terminal, which asks for the token and hides it. It is kept in the OS keyring, or in a file only you can read when there is none. For scripts and several Sites, see [docs/setup.md](https://github.com/gfuseau/artdrop/blob/main/docs/setup.md).
-
-## What a Site repository needs
-
-`artdrop new-site` writes all of this. It matters only if you change a Site or build your own:
-
-- **`site.config.json`** at the root:
-  - `linkBase`: `https://<host>`, with no path or trailing slash. Links are `<linkBase>/<slug>/`.
-  - `artifactFolder`: the folder that is deployed, with a sub-folder per Artifact.
-  - `maxFileMiB`: the largest file allowed, in MiB. Cloudflare's own limit is 25.
-  - `deployWorkflow`: the file in `.github/workflows/` that deploys the branch on every push. `artdrop` waits for its run.
-- **The Site's own files**, at the top of `artifactFolder`: `index.html`, `404.html`, `robots.txt`, and `_headers`, which keeps search engines out with `X-Robots-Tag: noindex`. Their names, and any that start with `_` or `.`, are **Reserved names**, refused as Named Links.
-- **`artifacts.json`** at the root: the list of Artifacts, which `artdrop` creates and updates.
-
-A Site is a copy: updating `artdrop` never changes it.
+Or follow the [setup guide](https://github.com/gfuseau/artdrop/blob/main/docs/setup.md) yourself. It takes about ten minutes and needs free GitHub and Cloudflare accounts, Node 22 or later, and `git` (`gh` recommended). Tested on Linux only for now.
 
 ## Commands
 
