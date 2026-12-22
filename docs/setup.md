@@ -17,11 +17,17 @@ You need a [GitHub](https://github.com/signup) account, a [Cloudflare](https://d
 
 ## 1. Install
 
+artdrop is not on npm yet: `npm install artdrop` and `npx artdrop` don't work. Until then, install it from its repository:
+
 ```sh
-npm install -g artdrop     # or: pnpm add -g artdrop
+git clone https://github.com/gfuseau/artdrop.git && cd artdrop
+npx -y pnpm@12 install --frozen-lockfile
+npx -y pnpm@12 run build
+npm pack
+cd .. && npm install -g ./artdrop/artdrop-*.tgz
 ```
 
-A global install, because agents call `artdrop` by name. `npx artdrop <command>` runs it without installing it, which is enough for setup steps but not for agents. To install from a local checkout, see [Installing from a checkout](../README.md#installing-from-a-checkout).
+A global install, because agents call `artdrop` by name. You can delete the `artdrop` folder afterwards.
 
 ## 2. Gather what only you can give
 
@@ -103,6 +109,8 @@ Use a domain that is already on your Cloudflare account: `artdrop new-site pages
 ### A limited GitHub token
 
 `gh`'s sign-in reaches every repository you have. On a server, a shared machine, or without `gh`, create a token for the Site alone. One token per machine keeps a lost machine's token revocable on its own.
+
+Keep it as safe as the Cloudflare token: whoever can push to a Site's repository can change what its deploy runs, and so reach the Cloudflare token too.
 
 **You** create it on GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
 

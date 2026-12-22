@@ -203,6 +203,17 @@ test('get: wrong number of arguments prints usage', async (t) => {
 	assert.match(r.stderr, /usage: artdrop get <slug> <dir>/);
 });
 
+test('get: a file whose path leads out of the folder is refused, and nothing is written', async (t) => {
+	const w = await world(t);
+	seedNested(w);
+	w.fake.commitFiles('by hand', { [`${SITE.artifactFolder}/car-sale/../escaped.txt`]: 'out' });
+	const r = await w.run(['get', 'car-sale', join(w.dir, 'out')]);
+	assert.equal(r.code, 1, r.stderr);
+	assert.match(r.stderr, /\.\.\/escaped\.txt leads out of/);
+	assert.equal(existsSync(join(w.dir, 'escaped.txt')), false);
+	assert.equal(existsSync(join(w.dir, 'out')), false);
+});
+
 // --- A failed or interrupted copy leaves nothing ---------------------------------
 
 test('get: a forced filesystem failure leaves no temp files and no half-copied folder (new and empty targets)', async (t) => {
