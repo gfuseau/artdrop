@@ -12,7 +12,7 @@ export type FailureKind =
 	// malformed or lacks the Site asked for: nothing attempted.
 	| 'config'
 	// A file could not be written on this machine: one of get's (what it wrote is
-	// removed), or a stored token.
+	// removed), a stored token, or the config.
 	| 'filesystem'
 	// No usable GitHub token.
 	| 'auth'

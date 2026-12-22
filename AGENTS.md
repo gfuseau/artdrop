@@ -12,7 +12,8 @@ All work in this repo goes through a PR with a merge commit. Review judgement ca
 |---|---|
 | Dependencies (once per checkout) | `pnpm install --frozen-lockfile` |
 | Type check, module boundaries, tests | `pnpm run typecheck && pnpm run lint && pnpm test` |
-| Prove a machine's token, publishing nothing | `pnpm run check-token` |
+| Set up a Site and its token on a machine (`artdrop setup`) | `node src/cli.ts setup` |
+| Check a machine's Sites and tokens, publishing nothing (`artdrop status`) | `node src/cli.ts status` |
 | Workflows, after editing `.github/workflows/` | `mise exec -- actionlint` |
 
 ## Agent skills

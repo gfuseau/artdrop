@@ -223,7 +223,11 @@ export type ChangeMode =
 	| { kind: 'protected' }
 	// No Actions access: every Actions request is refused as GitHub refuses a
 	// token without that permission (403).
-	| { kind: 'noActions' };
+	| { kind: 'noActions' }
+	// No Contents access: the repo itself can be seen, but every request for its
+	// git objects or files is refused as GitHub refuses a token without that
+	// permission (403).
+	| { kind: 'noContents' };
 
 // What GitHub answers a ref update to a protected branch.
 export const PROTECTED_MESSAGE = 'Protected branch update failed for refs/heads/main.';
@@ -527,6 +531,7 @@ export class FakeRepo {
 		}
 		if (mode.kind === 'noAccess') throw new HttpError(404, 'Not Found');
 		if (mode.kind === 'noActions' && /\/actions\//.test(url.pathname)) throw new HttpError(403, READ_ONLY_MESSAGE);
+		if (mode.kind === 'noContents' && /^\/repos\/[^/]+\/[^/]+\/(git|contents)\//.test(url.pathname)) throw new HttpError(403, READ_ONLY_MESSAGE);
 		return this.route(method, url, input, accept);
 	}
 

@@ -5,14 +5,17 @@
 //   artdrop get <slug> <dir>
 //   artdrop delete <slug>
 //   artdrop list [words...] [--all]
-// Each takes --site <name>: the Site it targets (config.ts, targetSite).
+//   artdrop status
+//   artdrop setup
+// Each takes --site <name>: the Site it targets (config.ts, targetSite), or
+// for setup the one it saves. None takes a token (refuseToken).
 // Parses arguments, reads the input files, calls the Publisher core and prints
 // the result. The contract agents rely on: on success the Link is the last
 // stdout line; warnings and failures go to stderr, prefixed `artdrop:`; the
 // exit code says how it ended (EXIT below).
 
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-import { foundToken, loadConfig } from './config.ts';
+import { ENV, foundToken, loadConfig, targetSites } from './config.ts';
 import { DeployUnconfirmed, Failure, NoSuchArtifact, type Unconfirmed } from './core/failures.ts';
 import { listArtifacts } from './core/list.ts';
 import { slugSource } from './core/names.ts';
@@ -20,6 +23,9 @@ import { type Context, get, publish, remove, update } from './core/publisher.ts'
 import { undoAll } from './core/output.ts';
 import { GitHub } from './github.ts';
 import { readInput } from './input-files.ts';
+import { setup, type SetupFlags } from './setup.ts';
+import { publicNotice, reportLines, reportOn, type SiteReport } from './status.ts';
+import { UsageError } from './usage-error.ts';
 
 // Exit codes: 0 done; 2 nothing was attempted (wrong arguments, or a Publisher
 // config that is malformed or lacks the Site: the `config` failure); 1 any other failure, and anything
@@ -31,8 +37,6 @@ export const EXIT = {
 	unexpected: 1,
 } as const;
 
-class UsageError extends Error {}
-
 interface Command {
 	// Positional arguments, as shown in the usage line.
 	usage: string;
@@ -40,8 +44,15 @@ interface Command {
 	maxArgs: number;
 	// The command's own options (none by default).
 	options?: ParseArgsOptionsConfig;
-	// Runs the command; returns the lines for stdout (the last is the Link, or a path).
-	run(args: string[], flags: Record<string, unknown>): Promise<string[]>;
+	run(args: string[], flags: Record<string, unknown>): Promise<Result>;
+}
+
+// What a command that ran to its end gives; one that failed throws instead.
+interface Result {
+	// The lines for stdout. After a change the last is the Link; after get, a path.
+	lines: string[];
+	// The exit code: EXIT.ok by default.
+	code?: number;
 }
 
 // The option of every command that targets a Site.
@@ -56,7 +67,7 @@ const COMMANDS: Record<string, Command> = {
 		async run([input, name], flags) {
 			const files = await readInput(input!);
 			const { link } = await publish(await context(flags), files, name);
-			return [link];
+			return { lines: [link] };
 		},
 	},
 	update: {
@@ -67,7 +78,7 @@ const COMMANDS: Record<string, Command> = {
 		async run([slug, input], flags) {
 			const files = await readInput(input!);
 			const { link } = await update(await context(flags), slug!, files);
-			return [link];
+			return { lines: [link] };
 		},
 	},
 	get: {
@@ -76,7 +87,7 @@ const COMMANDS: Record<string, Command> = {
 		maxArgs: 2,
 		options: SITE_OPTION,
 		async run([slug, dir], flags) {
-			return [await get(await context(flags), slug!, dir!)];
+			return { lines: [await get(await context(flags), slug!, dir!)] };
 		},
 	},
 	delete: {
@@ -86,7 +97,7 @@ const COMMANDS: Record<string, Command> = {
 		options: SITE_OPTION,
 		async run([slug], flags) {
 			const { link } = await remove(await context(flags), slug!);
-			return [`deleted ${slug}`, link];
+			return { lines: [`deleted ${slug}`, link] };
 		},
 	},
 	list: {
@@ -97,10 +108,46 @@ const COMMANDS: Record<string, Command> = {
 		async run(words, flags) {
 			const { repo } = await context(flags);
 			const { rows, total } = await listArtifacts(repo, words, flags.all === true);
-			if (total === 0) return [words.length > 0 ? 'no Artifacts match' : 'no Artifacts yet'];
+			if (total === 0) return { lines: [words.length > 0 ? 'no Artifacts match' : 'no Artifacts yet'] };
 			const lines = rows.map((r) => `${r.slug} · ${r.title} · ${new Date(r.updated).toISOString().slice(0, 10)}`);
 			if (total > rows.length) lines.push(`showing ${rows.length} of ${total}`);
-			return lines;
+			return { lines };
+		},
+	},
+	status: {
+		usage: 'status [--site <name>]',
+		minArgs: 0,
+		maxArgs: 0,
+		options: SITE_OPTION,
+		async run(_args, flags) {
+			const reports: SiteReport[] = [];
+			for (const site of targetSites(flags.site as string | undefined)) reports.push(await reportOn(site));
+			return printReports(reports);
+		},
+	},
+	setup: {
+		usage: 'setup [--site <name>] [--repo <owner/repo>] [--branch <branch>] [--default] [--token-stdin] [--shared-token]',
+		minArgs: 0,
+		maxArgs: 0,
+		options: {
+			...SITE_OPTION,
+			repo: { type: 'string' },
+			branch: { type: 'string' },
+			default: { type: 'boolean' },
+			'token-stdin': { type: 'boolean' },
+			'shared-token': { type: 'boolean' },
+		},
+		async run(_args, flags) {
+			const done = await setup(flags as SetupFlags);
+			if (!done) {
+				printErr('setup cancelled: nothing saved');
+				return { lines: [], code: EXIT.failure };
+			}
+			for (const warning of done.warnings) printErr(warning);
+			const result = printReports([done.report]);
+			const { site, ok } = done.report;
+			if (!ok) printErr(`the Site and its token stay saved: once that is fixed, check again with 'artdrop status --site ${site}'`);
+			return result;
 		},
 	},
 };
@@ -108,6 +155,32 @@ const COMMANDS: Record<string, Command> = {
 function usageLine(cmd?: string): string {
 	const usages = cmd ? [COMMANDS[cmd]!.usage] : Object.values(COMMANDS).map((c) => c.usage);
 	return `usage: artdrop ${usages.join(' | ')}`;
+}
+
+// refuseToken: a token given as an option of any command is refused, without
+// repeating it: other users could read it in the list of processes, and it
+// stays in the shell's history. setup's own --token-stdin and --shared-token
+// carry none.
+function refuseToken(argv: string[]): void {
+	const end = argv.indexOf('--');
+	const options = end === -1 ? argv : argv.slice(0, end);
+	if (options.some((a) => /^--?([\w-]+-)?token(-stdin)?(=|$)/i.test(a) && a !== '--token-stdin' && a !== '--shared-token')) {
+		throw new UsageError(`a token is never taken as an option, where other users and the shell history can see it: pipe it to 'artdrop setup --token-stdin', or set ${ENV.token}`);
+	}
+}
+
+// printReports: the reports for stdout, a blank line between two. A public
+// repository's notice and the Sites that failed a check go to stderr.
+function printReports(reports: SiteReport[]): Result {
+	for (const report of reports) {
+		const notice = publicNotice(report);
+		if (notice) printErr(notice);
+	}
+	for (const { site, ok } of reports) if (!ok) printErr(`a check failed for the Site '${site}'`);
+	return {
+		lines: reports.flatMap((report, i) => (i === 0 ? reportLines(report) : ['', ...reportLines(report)])),
+		code: reports.every((r) => r.ok) ? EXIT.ok : EXIT.failure,
+	};
 }
 
 // context: what the core needs to act on the target Site.
@@ -120,6 +193,7 @@ async function context(flags: Record<string, unknown>): Promise<Context> {
 
 async function main(argv: string[]): Promise<number> {
 	try {
+		refuseToken(argv);
 		const [name, ...rest] = argv;
 		if (name === undefined || name.startsWith('-')) throw new UsageError(usageLine());
 		const cmd = COMMANDS[name];
@@ -134,8 +208,9 @@ async function main(argv: string[]): Promise<number> {
 		}
 		const args = parsed.positionals;
 		if (args.length < cmd.minArgs || args.length > cmd.maxArgs) throw new UsageError(usageLine(name));
-		for (const line of await cmd.run(args, parsed.values)) process.stdout.write(`${line}\n`);
-		return EXIT.ok;
+		const { lines, code = EXIT.ok } = await cmd.run(args, parsed.values);
+		for (const line of lines) process.stdout.write(`${line}\n`);
+		return code;
 	} catch (e) {
 		if (e instanceof UsageError) {
 			printErr(e.message);

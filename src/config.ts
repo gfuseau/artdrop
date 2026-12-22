@@ -63,6 +63,7 @@ export interface Sites {
 
 // isSiteName: a Site's name has the format of a Named Link's.
 export const isSiteName = isNamedFormat;
+export const SITE_NAME_RULE = 'use lowercase letters, digits and single hyphens';
 
 // An owner or a repo as GitHub names them: one path segment of its API's URLs.
 const GITHUB_NAME = /^(?!\.{1,2}$)[\w.-]+$/;
@@ -90,7 +91,7 @@ export function loadSites(env: Env = process.env): Sites {
 	if (!isObject(sites)) throw malformed('"sites" must be an object');
 	const read: Sites = { default: byDefault, sites: {} };
 	for (const [name, site] of Object.entries(sites)) {
-		if (!isSiteName(name)) throw malformed(`'${name}' is not a valid Site name: use lowercase letters, digits and single hyphens`);
+		if (!isSiteName(name)) throw malformed(`'${name}' is not a valid Site name: ${SITE_NAME_RULE}`);
 		const { owner, repo, branch } = isObject(site) ? site : {};
 		if (!isGitHubName(owner)) throw malformed(`the Site '${name}' needs an "owner"`);
 		if (!isGitHubName(repo)) throw malformed(`the Site '${name}' needs a "repo", without its owner`);
@@ -102,7 +103,11 @@ export function loadSites(env: Env = process.env): Sites {
 
 // saveSites: stores the Sites, in place of the ones stored before.
 export function saveSites({ default: byDefault, sites }: Sites, env: Env = process.env): void {
-	siteStore(env).store = { ...(byDefault === undefined ? {} : { default: byDefault }), sites };
+	try {
+		siteStore(env).store = { ...(byDefault === undefined ? {} : { default: byDefault }), sites };
+	} catch (e) {
+		throw new Failure('filesystem', `can't write the Site config ${configFile(env)}: ${(e as Error).message}`);
+	}
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -111,6 +116,12 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 function isGitHubName(v: unknown): v is string {
 	return typeof v === 'string' && GITHUB_NAME.test(v);
+}
+
+// parseRepo: a repository written owner/repo; undefined if it isn't one.
+export function parseRepo(text: string): Pick<SiteTarget, 'owner' | 'repo'> | undefined {
+	const [owner, repo, ...rest] = text.split('/');
+	return isGitHubName(owner) && isGitHubName(repo) && rest.length === 0 ? { owner, repo } : undefined;
 }
 
 // targetSite: the Site a command targets: the one it names (`flag`, --site),
@@ -125,6 +136,13 @@ export function targetSite(flag?: string, env: Env = process.env): SiteTarget & 
 	if (name === undefined) throw new Failure('config', `no default Site, and none named with --site or ${ENV.site}; ${known}`);
 	if (!Object.hasOwn(sites, name)) throw new Failure('config', `unknown Site '${name}' (from ${from}); ${known}`);
 	return { site: name, ...sites[name]! };
+}
+
+// targetSites: the Sites `status` reports on: the one named as for any other
+// command, else every configured one.
+export function targetSites(flag?: string, env: Env = process.env): string[] {
+	const names = Object.keys(loadSites(env).sites);
+	return flag === undefined && !env[ENV.site] && names.length > 0 ? names : [targetSite(flag, env).site];
 }
 
 // Deploy wait defaults: seconds between polls, polls to find the run for the
@@ -191,18 +209,35 @@ function testKeyring(v?: string): 'unavailable' | { file: string } | undefined {
 	return { file };
 }
 
+// A token and where it came from, for a person to read.
+export interface FoundToken {
+	token: string;
+	source: string;
+}
+
+// isToken: whether the text can be a token. Anything else can't go in a
+// request header, and the error would quote it.
+export function isToken(text: string): boolean {
+	return /^[\x21-\x7e]+$/.test(text);
+}
+
 // foundToken: the token for a Site, and where it came from. The first found, in
 // this order: the environment variable, the Site's stored token, the shared
 // stored token, `gh auth token`.
-export async function foundToken(site: string, env: Env = process.env): Promise<{ token: string; source: string }> {
-	const found = await anyToken(site, env);
+export async function foundToken(site: string, env: Env = process.env): Promise<FoundToken> {
+	const found = await findToken(site, env);
 	if (!found) throw new Failure('auth', `no GitHub token for the Site '${site}': set ${ENV.token}, store one with 'artdrop setup', or log in with gh`);
-	// Anything else can't go in a request header, and the error would quote it.
-	if (!/^[\x21-\x7e]+$/.test(found.token)) throw new Failure('auth', `${found.source} holds something that is not a token`);
 	return found;
 }
 
-async function anyToken(site: string, env: Env): Promise<{ token: string; source: string } | undefined> {
+// findToken: as foundToken, but undefined when there is none.
+export async function findToken(site: string, env: Env = process.env): Promise<FoundToken | undefined> {
+	const found = await anyToken(site, env);
+	if (found && !isToken(found.token)) throw new Failure('auth', `${found.source} holds something that is not a token`);
+	return found;
+}
+
+async function anyToken(site: string, env: Env): Promise<FoundToken | undefined> {
 	const fromEnv = env[ENV.token]?.trim();
 	if (fromEnv) return { token: fromEnv, source: `the ${ENV.token} environment variable` };
 	const store = credentials(env);

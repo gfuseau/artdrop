@@ -163,14 +163,14 @@ export class GitHub implements Repo {
 		return toRun(await this.json<RunJson>('GET', `actions/runs/${id}`));
 	}
 
-	// probeWrite: proves Contents write with a harmless write: an unreferenced
-	// blob (no ref moves, nothing is published; GitHub garbage-collects it).
+	// probeWrite: writes a blob no commit holds (GitHub garbage-collects it).
 	async probeWrite(): Promise<void> {
-		await this.json('POST', 'git/blobs', { content: 'artdrop token check', encoding: 'utf-8' });
+		await this.json('POST', 'git/blobs', { content: 'artdrop status check', encoding: 'utf-8' });
 	}
 
-	async webUrl(): Promise<string> {
-		return (await this.json<{ html_url: string }>('GET', '')).html_url;
+	async repository(): Promise<{ webUrl: string; private: boolean }> {
+		const repo = await this.json<{ html_url: string; private: boolean }>('GET', '');
+		return { webUrl: repo.html_url, private: repo.private };
 	}
 
 	// --- HTTP ---

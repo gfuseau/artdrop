@@ -12,31 +12,32 @@ On GitHub: Settings → Developer settings → Personal access tokens → **Fine
 
 One token per machine keeps a lost machine's token revocable on its own.
 
-## 2. Name the Site and save the token
+## 2. Set up the Site
 
-The Site config and the stored tokens live in one folder: `artdrop/` under `XDG_CONFIG_HOME` when that is set, else the OS's usual place (`configFolder` in `src/config.ts`; `~/.config/artdrop` on Linux). `config.json` in it names each Site and the default one:
+Do step 3 first: `artdrop` below means `node <checkout>/src/cli.ts`.
 
-```json
-{
-	"default": "main",
-	"sites": {
-		"main": { "owner": "your-name", "repo": "your-site", "branch": "main" }
-	}
-}
+```sh
+artdrop setup
 ```
 
-A Site's name has the format of a Named Link. A command targets the Site given with `--site <name>`, else the one in `ARTDROP_SITE`, else the default (`targetSite` in `src/config.ts`).
+In a terminal it asks for the Site's name, its `owner/repo`, the branch it deploys from, whether it is the default Site, and the token, which stays hidden. It then saves them and checks the token on GitHub, as `artdrop status` does (step 4). Run it again to add a Site, or to change one or its token. A Site's name has the format of a Named Link.
+
+Without a terminal, or in a script, give the answers as options and pipe the token in. No command takes a token as an option.
+
+```sh
+artdrop setup --site main --repo your-name/your-site --token-stdin < token.txt
+```
+
+- `--branch <branch>`: `main` if left out.
+- `--default`: make it the default Site. The first one becomes it anyway.
+- `--shared-token`: use one token for every Site instead of one per Site. This Site's own stored token is removed.
+- Without `--token-stdin`, it keeps the token already found on the machine, `gh`'s included, and fails if there is none.
+
+A command targets the Site given with `--site <name>`, else the one in `ARTDROP_SITE`, else the default (`targetSite` in `src/config.ts`). `setup` itself ignores `ARTDROP_SITE`.
 
 The token is looked up in the order `foundToken` in `src/config.ts` gives. One stored for a Site beats the one shared by every Site, `ARTDROP_GITHUB_TOKEN` beats both, and `gh`'s own token is a fallback only: it is broader than this one.
 
-Stored tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, `site-<name>.token` for one Site or `shared.token`. A file other users can read is refused. To store one by hand on Linux:
-
-```sh
-mkdir -p -m 700 ~/.config/artdrop/credentials
-install -m 600 /dev/null ~/.config/artdrop/credentials/site-main.token
-# paste the token, then Enter and Ctrl-D (it stays out of the shell history):
-cat > ~/.config/artdrop/credentials/site-main.token
-```
+The Sites (`config.json`) and the stored tokens live in one folder: `artdrop/` under `XDG_CONFIG_HOME` when that is set, else the OS's usual place (`configFolder` in `src/config.ts`; `~/.config/artdrop` on Linux). Tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, readable by you only; one that other users can read is refused.
 
 ## 3. Install Node, pnpm, and the Publisher's dependencies
 
@@ -49,10 +50,12 @@ pnpm install --frozen-lockfile    # pinned in pnpm-lock.yaml
 ## 4. Check it works
 
 ```sh
-cd <checkout> && pnpm run check-token
+artdrop status
 ```
 
-It checks the default Site (or the one in `ARTDROP_SITE`) with the Publisher's own token lookup and publishes nothing (its one write leaves no branch moved). Exit 0 and "The token can do everything the Publisher needs" mean a Publish will not fail on permissions; otherwise it stops at the first failing step and names what to fix.
+For every Site (or the one in `--site` or `ARTDROP_SITE`), it says where the token comes from and whether the repository is private or public, then uses each permission the Publisher needs once. It publishes nothing: its one write is a blob no commit holds. Exit 0 means a Publish will not fail on permissions; otherwise it exits 1, and each failed check says what to fix.
+
+A **public** repository works too, and gets a notice: its Artifacts stay `noindex`, but anyone can find their Links on GitHub, so they are not strictly Unlisted.
 
 ## 5. Install the skill
 

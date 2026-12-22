@@ -72,6 +72,9 @@ export interface Repo {
 	// The deploy workflow's newest runs on the branch, newest first.
 	listDeployRuns(workflow: string): Promise<DeployRun[]>;
 	getRun(id: number): Promise<DeployRun>;
-	// The repo's page on the web, for messages pointing at its Actions.
-	webUrl(): Promise<string>;
+	// The repo itself: its page on the web, for messages pointing at its
+	// Actions, and whether only people given access can see it.
+	repository(): Promise<{ webUrl: string; private: boolean }>;
+	// Proves the token can write, harmlessly: nothing is published, no branch moves.
+	probeWrite(): Promise<void>;
 }

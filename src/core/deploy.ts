@@ -40,7 +40,7 @@ export async function waitForDeploy(repo: Repo, site: SiteConfig, landed: Landed
 		if (!run) await sleep(budget.intervalMs);
 	}
 	if (!run) {
-		throw unconfirmed(`no deploy run appeared for commit ${landed.commit}: check ${await repo.webUrl()}/actions/workflows/${site.deployWorkflow}`);
+		throw unconfirmed(`no deploy run appeared for commit ${landed.commit}: check ${(await repo.repository()).webUrl}/actions/workflows/${site.deployWorkflow}`);
 	}
 	for (let follows = 0; ; follows++) {
 		run = await waitForRun(repo, run, budget);
