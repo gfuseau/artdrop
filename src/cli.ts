@@ -13,9 +13,9 @@
 // Each but new-site and skill install takes --site <name>: the Site it targets (config.ts, targetSite), or
 // for setup the one it saves. None takes a token (refuseToken).
 // Parses arguments, reads the input files, calls the Publisher core and prints
-// the result. The contract agents rely on: on success the Link is the last
-// stdout line; warnings and failures go to stderr, prefixed `artdrop:`; the
-// exit code says how it ended (EXIT below).
+// the result. The contract agents rely on: after publish or update the Link is
+// the last stdout line; warnings and failures go to stderr, prefixed `artdrop:`;
+// the exit code says how it ended (EXIT below).
 //
 // With --json (every command but new-site, setup and skill install), stdout is one JSON object instead, its
 // fields listed in README.md, and it holds the warnings. The exit codes are the
@@ -57,8 +57,8 @@ interface Command extends Described {
 
 // What a command that ran to its end gives; one that failed throws instead.
 interface Result {
-	// The lines for stdout. After a change the last is the Link; after get,
-	// new-site and skill install, a path.
+	// The lines for stdout. After publish or update the last is the live Link;
+	// after get, new-site and skill install, a path.
 	lines: string[];
 	// The object for stdout instead of the lines, under --json.
 	json?: object;
@@ -82,7 +82,7 @@ const COMMANDS: Record<string, Command> = {
 			'<file|dir|->  an HTML file, a folder with an index.html, or - for stdin',
 			'[name]        a readable Link, which others can guess (default: random)',
 			'',
-			'It waits until the page is live, usually a few minutes.',
+			'It waits until the page is live, usually about a minute.',
 		],
 		minArgs: 1,
 		maxArgs: 2,
@@ -104,7 +104,7 @@ const COMMANDS: Record<string, Command> = {
 			'<file|dir>  an HTML file, or a folder with an index.html',
 			'',
 			'The new files replace all the old ones. It waits until the change is live,',
-			'usually a few minutes.',
+			'usually about a minute.',
 		],
 		minArgs: 2,
 		maxArgs: 2,
@@ -151,7 +151,7 @@ const COMMANDS: Record<string, Command> = {
 		async run([slug], flags) {
 			const { site, ...ctx } = await context(flags);
 			const { link } = await remove(ctx, slug!);
-			return { lines: [`deleted ${slug}`, link], json: { site, slug, link } };
+			return { lines: [`deleted ${slug}: ${link} no longer works`], json: { site, slug, link } };
 		},
 	},
 	list: {

@@ -1,6 +1,6 @@
 {
 	"name": "artdrop",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Publishes web pages to your own Site, a GitHub repository, and returns a Link",
 	"license": "MIT",
 	"homepage": "https://github.com/gfuseau/artdrop#readme",

@@ -324,15 +324,14 @@ test('get → edit → update: the edit lands and nested Media stay unchanged on
 
 // --- delete ----------------------------------------------------------------
 
-test("delete: removes the whole folder in one commit 'delete: <slug>' touching only it and the manifest, Link last", async (t) => {
+test("delete: removes the whole folder in one commit 'delete: <slug>' touching only it and the manifest, and says the Link no longer works", async (t) => {
 	const w = await world(t);
 	seedFolder(w, 'car-sale');
 	w.fake.seedArtifact('other');
 	const before = w.fake.head();
 	const r = await w.run(['delete', 'car-sale']);
 	assert.equal(r.code, 0, r.stderr);
-	assert.equal(r.lastLine, linkFor('car-sale'));
-	assert.match(r.stdout, /deleted/);
+	assert.equal(r.stdout, `deleted car-sale: ${linkFor('car-sale')} no longer works\n`);
 	const head = w.fake.commit(w.fake.head());
 	assert.deepEqual(head.parents, [before]);
 	assert.equal(head.message, 'delete: car-sale');

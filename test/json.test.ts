@@ -160,9 +160,9 @@ test('list --json: with nothing to show it is still one object, with no rows', a
 
 const CHECKS = ['repository', 'branch', 'site-config', 'deploy-runs', 'write'];
 
-test('status --json: each Site with its target, visibility, token source and checks; a public one is a warning', async (t) => {
+test('status --json: each Site with its target, visibility, linkBase, token source and checks; a public one is a warning', async (t) => {
 	const w = await world(t);
-	const repo = w.fake.addRepo({ owner: 'your-org', repo: 'public-site', private: false, token: 'public-token-for-tests', branch: 'live' });
+	const repo = w.fake.addRepo({ owner: 'your-org', repo: 'public-site', private: false, token: 'public-token-for-tests', branch: 'live', site: { linkBase: 'https://public.example' } });
 	saveSites({ default: 'main', sites: { main: siteOf(w.fake), public: siteOf(repo) } }, w.env);
 	const env = { [ENV.token]: '', ...withKeyring(w, { 'site:main': w.fake.token, 'site:public': repo.token }) };
 	const r = await w.run(['status', '--json'], { env });
@@ -178,6 +178,7 @@ test('status --json: each Site with its target, visibility, token source and che
 				default: true,
 				target: { owner: 'your-name', repo: 'your-site', branch: 'main' },
 				visibility: 'private',
+				linkBase: 'https://a.example',
 				token: { source: 'the OS keyring (artdrop, site:main)' },
 				checks,
 				ok: true,
@@ -187,6 +188,7 @@ test('status --json: each Site with its target, visibility, token source and che
 				default: false,
 				target: { owner: 'your-org', repo: 'public-site', branch: 'live' },
 				visibility: 'public',
+				linkBase: 'https://public.example',
 				token: { source: 'the OS keyring (artdrop, site:public)' },
 				checks,
 				ok: true,
@@ -235,24 +237,39 @@ test('status --json: a failed check still prints the object, not ok, with why an
 	const r = await w.run(['status', '--json']);
 	assert.equal(r.code, 1);
 	assert.equal(r.stderr, "artdrop: a check failed for the Site 'main'\n");
-	const { ok, sites } = parsed(r) as { ok: boolean; sites: { ok: boolean; visibility: string; checks: { name: string; outcome: string; error?: string }[] }[] };
+	const { ok, sites } = parsed(r) as { ok: boolean; sites: { ok: boolean; visibility: string; linkBase: string | null; checks: { name: string; outcome: string; error?: string }[] }[] };
 	assert.equal(ok, false);
 	assert.equal(sites[0]!.ok, false);
 	assert.equal(sites[0]!.visibility, 'private');
+	assert.equal(sites[0]!.linkBase, null);
 	assert.deepEqual(sites[0]!.checks.map((c) => [c.name, c.outcome]), [['repository', 'ok'], ['branch', 'failed'], ['site-config', 'skipped'], ['deploy-runs', 'skipped'], ['write', 'failed']]);
 	assert.match(sites[0]!.checks[1]!.error!, /missing permission: Contents: Read on your-name\/your-site$/);
 	assert.deepEqual(sites[0]!.checks.map((c) => 'error' in c), [false, true, false, false, true]);
 });
 
-test('status --json: with no token, the token says why, nothing is checked and the visibility is unknown', async (t) => {
+test('status --json: when site.config.json cannot be read, linkBase is null and the other checks still report', async (t) => {
+	const w = await world(t);
+	w.fake.commitFiles('drop the Site config', { 'site.config.json': null });
+	const r = await w.run(['status', '--json']);
+	assert.equal(r.code, 1);
+	const { ok, sites } = parsed(r) as { ok: boolean; sites: { ok: boolean; visibility: string; linkBase: string | null; checks: { name: string; outcome: string; error?: string }[] }[] };
+	assert.equal(ok, false);
+	assert.equal(sites[0]!.ok, false);
+	assert.equal(sites[0]!.visibility, 'private');
+	assert.equal(sites[0]!.linkBase, null);
+	assert.deepEqual(sites[0]!.checks.map((c) => [c.name, c.outcome]), [['repository', 'ok'], ['branch', 'ok'], ['site-config', 'failed'], ['deploy-runs', 'skipped'], ['write', 'ok']]);
+});
+
+test('status --json: with no token, the token says why, nothing is checked and visibility and linkBase are unknown', async (t) => {
 	const w = await world(t);
 	const r = await w.run(['status', '--json'], { env: { [ENV.token]: '' } });
 	assert.equal(r.code, 1);
-	const { sites } = parsed(r) as { sites: { token: { source: null; error: string }; visibility: null; checks: unknown[]; ok: boolean }[] };
-	const { token, visibility, checks, ok } = sites[0]!;
+	const { sites } = parsed(r) as { sites: { token: { source: null; error: string }; visibility: null; linkBase: null; checks: unknown[]; ok: boolean }[] };
+	const { token, visibility, linkBase, checks, ok } = sites[0]!;
 	assert.equal(token.source, null);
 	assert.match(token.error, /no GitHub token for the Site 'main'/);
 	assert.equal(visibility, null);
+	assert.equal(linkBase, null);
 	assert.deepEqual(checks, CHECKS.map((name) => ({ name, outcome: 'skipped' })));
 	assert.equal(ok, false);
 	assert.deepEqual(w.fake.requests, []);

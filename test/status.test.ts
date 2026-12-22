@@ -27,6 +27,7 @@ test('status: a good token passes every check, the report says where it came fro
 	assert.match(r.stdout, /^main \(default\): your-name\/your-site, branch main$/m);
 	assert.match(r.stdout, /token from the ARTDROP_GITHUB_TOKEN environment variable/);
 	assert.match(r.stdout, /read the repository: private/);
+	assert.match(r.stdout, /read site\.config\.json: https:\/\/a\.example$/m);
 	let from = 0;
 	for (const step of STEPS) {
 		const at = r.stdout.indexOf(`  ok    ${step}`, from);
@@ -75,6 +76,8 @@ test('status: a repository without site.config.json is no working Site, and its 
 	const r = await w.run(['status']);
 	assert.equal(r.code, 1);
 	assert.deepEqual(outcomes(r.stdout), ['ok', 'ok', 'ok', 'FAIL', 'skip', 'ok']);
+	assert.match(r.stdout, /^  FAIL  read site\.config\.json$/m);
+	assert.doesNotMatch(r.stdout, /https:\/\//);
 	assert.match(r.stdout, /no site\.config\.json at the root of your-name\/your-site@main/);
 	assert.doesNotMatch(r.stdout, /missing permission/);
 });
@@ -106,9 +109,11 @@ test('status: without --site it checks every Site with its own token, and one fa
 	assert.equal(r.code, 1);
 	const [main, other] = r.stdout.split('\n\n');
 	assert.match(main!, /^main \(default\): /);
+	assert.match(main!, /read site\.config\.json: https:\/\/a\.example$/m);
 	assert.match(main!, /token from the OS keyring \(artdrop, site:main\)/);
 	assert.match(main!, /FAIL/);
 	assert.match(other!, /^public: your-org\/public-site, branch live$/m);
+	assert.match(other!, /read site\.config\.json: https:\/\/public\.example$/m);
 	assert.ok(other!.includes(`token from the file ${file}`), other);
 	assert.deepEqual(outcomes(other!), ['ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
 	assert.match(r.stderr, /a check failed for the Site 'main'$/m);

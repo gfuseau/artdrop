@@ -34,6 +34,8 @@ export interface Check {
 export interface SiteStatus {
 	// Whether anyone can see the repo; undefined if it could not be read.
 	visibility?: 'private' | 'public';
+	// The base of the Site's Links, from site.config.json; undefined if the Site config could not be read.
+	linkBase?: string;
 	// The Site's deploy workflow file; undefined if the Site config could not be read.
 	deployWorkflow?: string;
 	// Every check, in order.
@@ -67,6 +69,7 @@ export async function checkSite(repo: Repo): Promise<SiteStatus> {
 	const head = await check('branch', () => repo.head());
 	const site = head && (await check('site-config', () => repo.readSiteConfig(head.commit)));
 	if (site) {
+		status.linkBase = site.linkBase;
 		status.deployWorkflow = site.deployWorkflow;
 		await check('deploy-runs', () => repo.listDeployRuns(site.deployWorkflow));
 	}

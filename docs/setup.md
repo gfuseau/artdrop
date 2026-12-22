@@ -84,7 +84,7 @@ artdrop publish page.html             # random Link
 artdrop publish ./my-folder demo      # Named Link: https://pages.your-subdomain.workers.dev/demo/
 ```
 
-It waits for the deploy, about half a minute, then prints the Link. `update` and `delete` wait too.
+It waits for the deploy, about a minute, then prints the Link. `update` and `delete` wait too.
 
 ## Other ways to set up
 
@@ -150,7 +150,7 @@ A token saved while there is no keyring (over SSH to a desktop, say) goes to a f
 
 ### `artdrop status`
 
-For every Site (or the one in `--site` or `ARTDROP_SITE`), `artdrop status` says where the token comes from and whether the repository is private or public, then uses each permission the Publisher needs once. Its one write is a blob no commit holds. Exit 0 means a Publish will not fail on permissions; otherwise it exits 1, and each failed check says what to fix.
+For every Site (or the one in `--site` or `ARTDROP_SITE`), `artdrop status` says where the token comes from, whether the repository is private or public, and the Site's address, then uses each permission the Publisher needs once. Its one write is a blob no commit holds. Exit 0 means a Publish will not fail on permissions; otherwise it exits 1, and each failed check says what to fix.
 
 A **public** repository works too, and gets a notice: its Artifacts stay `noindex`, but anyone can find their Links on GitHub, so they are not strictly Unlisted.
 
