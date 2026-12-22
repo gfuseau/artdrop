@@ -1,0 +1,49 @@
+# Sends a new version to npm when its tag (v0.2.0) is pushed. npm trusts this
+# file by its name, so there is no npm token. The version is only staged: it
+# goes public once the owner approves it on npmjs.com, with their security key.
+#
+# To release:
+#   1. A PR that raises `version` in package.json. Merge it.
+#   2. On the updated main: git tag v<version> && git push origin v<version>
+#   3. When this workflow has passed: npmjs.com, Staged Packages, Approve.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # proves to npm that this workflow is the one publishing
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag is the package's version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          version: 2026.11.6
+          install_args: node pnpm
+          cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        run: pnpm run typecheck && pnpm run lint && pnpm test
+
+      - name: Build and check the package
+        run: pnpm run build && pnpm run smoke
+
+      - name: Stage it on npm
+        run: |
+          pnpm pack --out artdrop.tgz
+          npm stage publish ./artdrop.tgz
