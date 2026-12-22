@@ -41,9 +41,10 @@ You need a [GitHub](https://github.com/signup) account, a [Cloudflare](https://d
 
 - **Node 22 or later.** Tested on Linux only for now; macOS and Windows are untested.
 - **`git`**, with your name and email set.
-- **[`gh`](https://cli.github.com)**, signed in. Check with `gh auth status`:
+- **[`gh`](https://cli.github.com)**, signed in, with the `workflow` scope. Check with `gh auth status`:
   - Not installed: [install it](https://github.com/cli/cli#installation), or see [Without gh](#without-gh).
   - Not signed in: **you** run `gh auth login --web --git-protocol https --scopes workflow` in your own terminal, open the link it shows, and type its code.
+  - Signed in without that scope: **you** run `gh auth refresh --scopes workflow`, the same way.
 
 ### 1. Install
 
@@ -58,8 +59,8 @@ A global install, because agents call `artdrop` by name. To install from a local
 An agent should ask for all of it at once:
 
 - **A name for the Site**, such as `pages`: lowercase letters, digits and hyphens. It becomes the repository's name and the first part of every Link. Pick one that no Worker in your Cloudflare account has: the deploy would replace that Worker.
-- **Your account ID and your `workers.dev` subdomain**, both on Cloudflare's [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page. A new Cloudflare account may have to choose its subdomain there first.
-- **A Cloudflare API token**: open [this form](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=artdrop), already filled in with the one permission it needs (Workers Scripts: Edit). Change **All accounts** to your own account, and create it. Keep it for step 3, and **never paste it in a chat with an agent**.
+- **Your account ID and your `workers.dev` subdomain** (`alice` in `alice.workers.dev`), both on Cloudflare's [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page. A new Cloudflare account may have to choose its subdomain there first.
+- **A Cloudflare API token**: open [this form](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=artdrop), already filled in with the one permission it needs (Workers Scripts: Edit). Change **All accounts** to your own account, and create it. Keep it for step 3, and **never paste it in a chat with an agent**. For an address on your own domain it needs more: see [Your own domain](#your-own-domain).
 
 ### 3. Create your Site
 
@@ -90,7 +91,6 @@ gh run watch --exit-status "$run"
 
 | If | Then |
 |---|---|
-| The push is refused for lack of the `workflow` scope | **You** run `gh auth refresh --scopes workflow` in your own terminal, then push again |
 | The deploy fails on the token or the account | Set the wrong secret again (the token: **you**, as above), then `gh run rerun "$run"` |
 | The last check says the address doesn't answer | Correct `linkBase` in `site.config.json`, commit and push |
 
@@ -101,12 +101,12 @@ Once it is online you can delete the local folder: `artdrop` writes to GitHub di
 ```sh
 artdrop setup --site main --repo <your GitHub name>/pages < /dev/null
 artdrop skill install
-artdrop status
 ```
 
-- `setup` uses `gh`'s own sign-in, so there is no token to create; `< /dev/null` keeps it from asking questions. On a server or a shared machine, give it [a token of its own](#a-limited-github-token) instead, which reaches only this repository.
+- `main` is what artdrop calls this Site on this machine, for `--site main` when you have several.
+- `setup` checks that everything works. It uses `gh`'s own sign-in, so there is no token to create; `< /dev/null` keeps it from asking questions. On a server or a shared machine, give it [a token of its own](#a-limited-github-token) instead, which reaches only this repository.
 - `skill install` copies the agent skill to `~/.agents/skills/artdrop` and, when `~/.claude` exists, links it for Claude Code. Run it again after updating `artdrop`.
-- `status` checks everything and publishes nothing.
+- `artdrop status` repeats the checks at any time, and publishes nothing.
 
 ### 5. Publish your first page
 
@@ -115,7 +115,7 @@ artdrop publish page.html             # random Link
 artdrop publish ./my-folder demo      # Named Link: https://pages.your-subdomain.workers.dev/demo/
 ```
 
-It waits for the deploy, then prints the Link.
+It waits for the deploy, about half a minute, then prints the Link. `update` and `delete` wait too.
 
 ## Other ways to set up
 
