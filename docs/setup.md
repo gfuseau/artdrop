@@ -17,17 +17,11 @@ You need a [GitHub](https://github.com/signup) account, a [Cloudflare](https://d
 
 ## 1. Install
 
-artdrop is not on npm yet: `npm install artdrop` and `npx artdrop` don't work. Until then, install it from its repository:
-
 ```sh
-git clone https://github.com/gfuseau/artdrop.git && cd artdrop
-npx -y pnpm@12 install --frozen-lockfile
-npx -y pnpm@12 run build
-npm pack
-cd .. && npm install -g ./artdrop/artdrop-*.tgz
+npm install -g artdrop     # or: pnpm add -g artdrop
 ```
 
-A global install, because agents call `artdrop` by name. You can delete the `artdrop` folder afterwards.
+A global install, because agents call `artdrop` by name. `npx artdrop <command>` runs it without installing it, which is enough for setup steps but not for agents. To install from a local checkout, see [Installing from a checkout](../README.md#installing-from-a-checkout).
 
 ## 2. Gather what only you can give
 
