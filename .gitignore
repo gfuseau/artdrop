@@ -2,3 +2,9 @@ node_modules/
 dist/
 *.tgz
 evals/results/
+
+# Personal to one checkout
+CLAUDE.local.md
+.claude/settings.local.json
+.env
+.env.*
