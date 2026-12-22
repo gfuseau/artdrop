@@ -1,4 +1,4 @@
-// `artdrop new-site <dir> <address>`: writes the starter kit bundled with this
+// `artdrop new-site <dir> <address>`: writes the Starter kit bundled with this
 // Publisher (site-kit/), the files a new Site begins with, set to its address.
 // It needs no Site and no token, and puts nothing online: README.md, Quick
 // start, says what comes next.
@@ -13,9 +13,11 @@ import { UsageError } from './usage-error.ts';
 // Beside this file's own folder, both in a checkout (src/) and once compiled (dist/).
 const KIT = join(import.meta.dirname, '..', 'site-kit');
 
-// newSite: puts the starter kit in `dir`, a new or empty folder, and returns
+// newSite: puts the Starter kit in `dir`, a new or empty folder, and returns
 // its absolute path.
 export async function newSite(dir: string, address: string): Promise<string> {
+	// An unset shell variable, most likely: it would mean the current folder.
+	if (dir === '') throw new UsageError('<dir>: a folder has a name');
 	const linkBase = `https://${hostOf(address)}`;
 	const target = await prepareTarget(dir);
 	const entries = await readdir(KIT, { recursive: true, withFileTypes: true });
@@ -32,7 +34,8 @@ export async function newSite(dir: string, address: string): Promise<string> {
 }
 
 const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?';
-const HOST = new RegExp(`^(${LABEL}\\.)+${LABEL}$`);
+// The last part starts with a letter: an IP address has none.
+const HOST = new RegExp(`^(${LABEL}\\.)+(?=[a-z])${LABEL}$`);
 
 // hostOf: the host of a Site's address, given with or without https://.
 function hostOf(address: string): string {

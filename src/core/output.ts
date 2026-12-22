@@ -1,4 +1,4 @@
-// Where `get` puts an Artifact: a folder that is new or empty. Checking the
+// Where `get` puts an Artifact, and `new-site` a new Site: a folder that is new or empty. Checking the
 // target (prepareTarget) creates nothing; placing the files (place) does, and
 // undoes all of it if it fails or the process is interrupted (undoAll), so a
 // failed get leaves neither a half-copied folder nor anything else behind.

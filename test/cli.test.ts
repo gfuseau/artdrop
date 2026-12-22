@@ -159,7 +159,7 @@ test("unknown Artifact: the CLI points at 'artdrop list' and exits 1", async (t)
 	assert.match(r.stderr, /^artdrop: no Artifact 'nope': see 'artdrop list'$/m);
 });
 
-for (const command of ['publish', 'update', 'get', 'delete', 'list', 'status', 'setup', 'skill install', undefined]) {
+for (const command of [...COMMAND_NAMES, undefined]) {
 	test(`token: ${command ?? 'artdrop'} refuses a token as an option, exits 2 and never repeats it`, async (t) => {
 		const w = await world(t);
 		const options = [['--token', 'secret-value'], ['--token=secret-value'], ['--github-token=secret-value'], ['--token-stdin=secret-value'], ['--shared-token=secret-value']];

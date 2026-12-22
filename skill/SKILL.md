@@ -35,5 +35,5 @@ artdrop status                           # the Sites; other commands take --site
 
 ## Setting up
 
-- **No Site yet**: follow the Quick start in the [README](https://github.com/gfuseau/artdrop#quick-start), which says what to do and what to ask the user for. A copy is at `$(npm root -g)/artdrop/README.md`.
+- **No Site yet**: follow the Quick start in the [README](https://github.com/gfuseau/artdrop#quick-start), which says what to do and what to ask the user for. The installed package has a copy: `$(npm root -g)/artdrop/README.md`, or `pnpm root -g` for pnpm.
 - **No valid GitHub token**: ask the user to run `artdrop setup` in their own terminal: it hides the token, which stays out of the conversation. You can save one from a file: `artdrop setup --site <name> --repo <owner/repo> --token-stdin < <file>`.

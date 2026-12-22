@@ -426,7 +426,7 @@ function printErr(message: string): void {
 	for (const line of message.split('\n')) process.stderr.write(`artdrop: ${line}\n`);
 }
 
-// An interrupted get removes what it already wrote (output.ts); an interrupted
+// An interrupted get or new-site removes what it already wrote (output.ts); an interrupted
 // change still gives its warnings.
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
 	process.on(signal, () => {

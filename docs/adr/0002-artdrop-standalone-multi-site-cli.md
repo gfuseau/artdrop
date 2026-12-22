@@ -1,8 +1,10 @@
 # `artdrop` is a standalone multi-Site npm CLI
 
-`artdrop` is a standalone repository and npm package for the **Publisher**, completely separate from any **Site** repository; the package carries the starter kit (`site-kit/`) that `artdrop new-site` writes for a new private or public Site (on a custom domain or free `workers.dev`). One `artdrop` install manages multiple named Sites (with one default and `--site <name>`), remains strictly GitHub-API-only (no Cloudflare credentials on publishing machines), and stores an atomic `artifacts.json` manifest at the root of each Site repo (outside `site/`, so never deployed) so `list` is a single REST call without GraphQL or a 100-commit history cliff.
+`artdrop` is a standalone repository and npm package for the **Publisher**, completely separate from any **Site** repository; the package carries the Starter kit (`site-kit/`) that `artdrop new-site` writes for a new private or public Site (on a custom domain or free `workers.dev`). One `artdrop` install manages multiple named Sites (with one default and `--site <name>`), remains strictly GitHub-API-only (no Cloudflare credentials on publishing machines), and stores an atomic `artifacts.json` manifest at the root of each Site repo (outside `site/`, so never deployed) so `list` is a single REST call without GraphQL or a 100-commit history cliff.
 
 To ship on npm and work with `npx` (Node refuses `.ts` execution inside `node_modules/`), `artdrop` compiles `src/cli.ts` into `dist/cli.js` with `tsdown` on publish while keeping local development and tests build-free on Node `>=22`. Alongside `parse5` (ADR 0001), `artdrop` adopts two focused runtime dependencies so setup and auth do not reinvent the wheel: `@napi-rs/keyring` (OS keychain with automatic mode-`0600` file fallback on headless Linux) and `@clack/prompts` (interactive `artdrop setup`). The Publisher config is a small JSON file read and written with Node's built-ins. For single-publish random-Link link previews, `artdrop` substitutes an explicit `{{ARTIFACT_LINK}}` placeholder in `index.html` right before commit and checks rather than silently rewriting HTML.
+
+The Starter kit has one dependency of its own, installed only in the Site's deploy workflow: `cf`, Cloudflare's CLI, which uploads the static files. It is preferred to calling the upload API by hand, and to Wrangler, whose place it takes. Its version is exact and its lockfile comes with the kit, because the step that runs it holds the Cloudflare token.
 
 ## Considered options
 
@@ -18,7 +20,7 @@ To ship on npm and work with `npx` (Node refuses `.ts` execution inside `node_mo
 
 ## Consequences
 
-- A Site's starter kit is a copy, never updated by `artdrop`. So the Publisher keeps working with the `site.config.json` of older Sites, or its release notes say what to change.
+- A Site's Starter kit is a copy, never updated by `artdrop`. So the Publisher keeps working with the `site.config.json` of older Sites, or its release notes say what to change.
 - Each **Site** repo owns its Cloudflare secrets, fine-grained tokens, Artifact history, deploy workflow, and `site.config.json`; `artdrop` owns the Publisher CLI, generic docs (`VISION.md`, `GLOSSARY.md`, `CODING_STANDARDS.md`), ADRs, and bundled `skill/` installed via `artdrop skill install`.
 - `github.ts` and `fake-github.ts` speak REST only (no GraphQL). Sites without a manifest can seed `artifacts.json` once.
 - A Site repo may be toggled public or private by its owner; **Unlisted** holds only while the Site repo is private, and `artdrop status` surfaces repo visibility during setup/checks.

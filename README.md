@@ -41,7 +41,9 @@ You need a [GitHub](https://github.com/signup) account, a [Cloudflare](https://d
 
 - **Node 22 or later.** Tested on Linux only for now; macOS and Windows are untested.
 - **`git`**, with your name and email set.
-- **[`gh`](https://cli.github.com)**, signed in: `gh auth status`. If it isn't, run `gh auth login --web --git-protocol https`: **you** open the link and type the code it shows. To do without `gh`, see [Without gh](#without-gh).
+- **[`gh`](https://cli.github.com)**, signed in. Check with `gh auth status`:
+  - Not installed: [install it](https://github.com/cli/cli#installation), or see [Without gh](#without-gh).
+  - Not signed in: **you** run `gh auth login --web --git-protocol https --scopes workflow` in your own terminal, open the link it shows, and type its code.
 
 ### 1. Install
 
@@ -55,8 +57,8 @@ A global install, because agents call `artdrop` by name. To install from a local
 
 An agent should ask for all of it at once:
 
-- **A name for the Site**, such as `pages`. It becomes the repository's name and the first part of every Link. Pick one that no Worker in your Cloudflare account has: the deploy would replace that Worker.
-- **Your account ID and your `workers.dev` subdomain**, both on Cloudflare's [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page.
+- **A name for the Site**, such as `pages`: lowercase letters, digits and hyphens. It becomes the repository's name and the first part of every Link. Pick one that no Worker in your Cloudflare account has: the deploy would replace that Worker.
+- **Your account ID and your `workers.dev` subdomain**, both on Cloudflare's [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page. A new Cloudflare account may have to choose its subdomain there first.
 - **A Cloudflare API token**: open [this form](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=artdrop), already filled in with the one permission it needs (Workers Scripts: Edit), and create it. Keep it for step 3, and **never paste it in a chat with an agent**.
 
 ### 3. Create your Site
@@ -82,14 +84,14 @@ Then put it online, and wait for the first deploy, a minute or two:
 ```sh
 gh auth setup-git
 git push -u origin main
-sleep 10    # the run takes a moment to appear
-gh run watch --exit-status "$(gh run list --workflow site.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+until run=$(gh run list --workflow site.yml --json databaseId --jq '.[0].databaseId // empty') && [ -n "$run" ]; do sleep 5; done
+gh run watch --exit-status "$run"
 ```
 
 | If | Then |
 |---|---|
-| The push is refused for lack of the `workflow` scope | `gh auth refresh -s workflow` (**you** confirm in the browser), and push again |
-| The deploy fails on the token or the account | Set the wrong secret again, then `gh run rerun <run id>` |
+| The push is refused for lack of the `workflow` scope | **You** run `gh auth refresh --scopes workflow` in your own terminal, then push again |
+| The deploy fails on the token or the account | Set the wrong secret again (the token: **you**, as above), then `gh run rerun "$run"` |
 | The last check says the address doesn't answer | Correct `linkBase` in `site.config.json`, commit and push |
 
 Once it is online you can delete the local folder: `artdrop` writes to GitHub directly.
@@ -97,12 +99,12 @@ Once it is online you can delete the local folder: `artdrop` writes to GitHub di
 ### 4. Connect artdrop and your agents
 
 ```sh
-artdrop setup --site main --repo <your GitHub name>/pages
+artdrop setup --site main --repo <your GitHub name>/pages < /dev/null
 artdrop skill install
 artdrop status
 ```
 
-- `setup` uses `gh`'s own sign-in, so there is no token to create. On a server or a shared machine, give it [a token of its own](#a-limited-github-token) instead, which reaches only this repository.
+- `setup` uses `gh`'s own sign-in, so there is no token to create; `< /dev/null` keeps it from asking questions. On a server or a shared machine, give it [a token of its own](#a-limited-github-token) instead, which reaches only this repository.
 - `skill install` copies the agent skill to `~/.agents/skills/artdrop` and, when `~/.claude` exists, links it for Claude Code. Run it again after updating `artdrop`.
 - `status` checks everything and publishes nothing.
 
@@ -123,11 +125,11 @@ Use a domain that is already on your Cloudflare account: `artdrop new-site pages
 
 ### Without gh
 
-1. Do steps 1 and 2. Run `artdrop new-site`, `git init`, `git add` and `git commit` from step 3.
+1. Do steps 1 and 2, then the first three lines of step 3: `artdrop new-site`, `cd` and `git`.
 2. **You** create an empty private repository on [github.com/new](https://github.com/new), with no README.
-3. **You** add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the repository, under **Settings → Secrets and variables → Actions**.
-4. Push with `git`, signed in to GitHub in any way you like: `git remote add origin <its URL>`, then `git push -u origin main`. The repository's **Actions** tab shows the deploy.
-5. Continue from step 4, with a limited token.
+3. **You** add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets there, under **Settings → Secrets and variables → Actions**.
+4. **You** push, in your own terminal: `git remote add origin <its SSH URL>`, then `git push -u origin main`. This needs an [SSH key on GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh). The repository's **Actions** tab shows the deploy.
+5. **You** connect artdrop with [a limited token](#a-limited-github-token). Then run the rest of step 4, from `artdrop skill install`, and step 5.
 
 ### A limited GitHub token
 

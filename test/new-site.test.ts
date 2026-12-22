@@ -1,4 +1,4 @@
-// `artdrop new-site <dir> <address>`: the starter kit of a new Site, driven as a
+// `artdrop new-site <dir> <address>`: the Starter kit of a new Site, driven as a
 // black box. test/package.smoke.ts checks that Cloudflare's CLI accepts it too.
 
 import assert from 'node:assert/strict';
@@ -49,7 +49,7 @@ test("new-site: the workflow the Site config names deploys the Artifact folder o
 	const { deployWorkflow, artifactFolder } = configIn(folder);
 	const workflow = readFileSync(join(folder, '.github', 'workflows', deployWorkflow), 'utf8');
 	assert.match(workflow, /^on:\n {2}push:\n {4}branches: \[main\]\n/m);
-	assert.ok(workflow.includes(`cf deploy ${artifactFolder}\n`), workflow);
+	assert.match(workflow, /cf deploy "\$\(node -p 'require\("\.\/site\.config\.json"\)\.artifactFolder'\)"\n/);
 	assert.match(readFileSync(join(folder, artifactFolder, '_headers'), 'utf8'), /^\/\*\n {2}X-Robots-Tag: noindex$/m);
 	for (const page of ['index.html', '404.html', 'robots.txt']) assert.ok(existsSync(join(folder, artifactFolder, page)), page);
 });
@@ -69,6 +69,7 @@ for (const [given, why] of [
 	['pages.example.com:8080', /without a path/],
 	['pages', /pages\.example\.com/],
 	['-pages.example.com', /pages\.example\.com/],
+	['192.168.1.20', /pages\.example\.com/],
 	['pages.workers.dev', /<name>\.<your-subdomain>\.workers\.dev/],
 	['a.b.your-name.workers.dev', /<name>\.<your-subdomain>\.workers\.dev/],
 	['', /pages\.example\.com/],
@@ -82,6 +83,14 @@ for (const [given, why] of [
 		assert.deepEqual(readdirSync(w.cwd), []);
 	});
 }
+
+test('new-site: an empty folder name, an unset variable most likely, is refused with exit 2, and nothing is written', async (t) => {
+	const w = await world(t);
+	const r = await w.run(['new-site', '', ADDRESS]);
+	assert.equal(r.code, 2, r.stderr);
+	assert.match(r.stderr, /a folder has a name/);
+	assert.deepEqual(readdirSync(w.cwd), []);
+});
 
 test('new-site: a folder that holds something is refused, untouched', async (t) => {
 	const w = await world(t);
