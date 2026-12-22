@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MANIFEST_FILE } from './fake-github.ts';
+import { gitBlobId, MANIFEST_FILE } from './fake-github.ts';
 import { MAX_FILE_BYTES, PHOTO, SITE, goodPage, linkFor, makeFileOf, smokeUnknownName, world, type World } from './helpers.ts';
 
 const dirOf = (slug: string) => `${SITE.artifactFolder}/${slug}`;
@@ -19,6 +19,9 @@ function seedFolder(w: World, slug: string): void {
 function assertNothingCommitted(w: World, before: string): void {
 	assert.equal(w.fake.head(), before);
 }
+
+// blobRequests: every file downloaded from GitHub or uploaded to it.
+const blobRequests = (w: World) => w.fake.requests.filter((q) => q.path.includes('/git/blobs'));
 
 const BAD_NAMES = ['index.html', '404.html', 'robots.txt', '_headers', '_hidden', '.git', 'Car-Sale', '../x', ''];
 
@@ -221,10 +224,55 @@ test('update: identical folder content (nested Media included) is also nothing c
 		[`${dirOf('car-sale')}/img/photo.png`]: PHOTO,
 	});
 	const before = w.fake.head();
+	const runs = w.fake.runs.length;
 	const r = await w.run(['update', 'car-sale', folder]);
 	assert.equal(r.code, 0, r.stderr);
 	assert.match(r.stderr, /nothing changed/);
 	assertNothingCommitted(w, before);
+	assert.equal(w.fake.runs.length, runs, 'nothing deployed');
+	assert.deepEqual(blobRequests(w), [], 'nothing downloaded or uploaded');
+});
+
+test('update: a changed page uploads only what changed; the same Media keep their bytes, deleted files are gone', async (t) => {
+	const w = await world(t);
+	const folder = w.makeFolder();
+	writeFileSync(join(folder, 'new.txt'), 'new\n');
+	const video = Buffer.from('video\r\n\x00\xff', 'latin1');
+	writeFileSync(join(folder, 'img', 'video.mp4'), video);
+	w.fake.changeArtifact('publish', 'car-sale', {
+		'index.html': '<title>old</title>\n',
+		'old-only.txt': 'old\n',
+		'img/photo.png': PHOTO,
+		'img/video.mp4': video,
+	});
+	const r = await w.run(['update', 'car-sale', folder]);
+	assert.equal(r.code, 0, r.stderr);
+	const requests = blobRequests(w);
+	assert.ok(requests.every((q) => q.method === 'POST'), 'nothing downloaded');
+	const uploaded = [readFileSync(join(folder, 'index.html')), Buffer.from('new\n'), w.fake.readFile(MANIFEST_FILE)!];
+	assert.deepEqual(requests.map((q) => q.blob).sort(), uploaded.map(gitBlobId).sort());
+	assert.deepEqual(w.fake.readFile(`${dirOf('car-sale')}/index.html`), readFileSync(join(folder, 'index.html')));
+	assert.deepEqual(w.fake.readFile(`${dirOf('car-sale')}/img/photo.png`), PHOTO);
+	assert.deepEqual(w.fake.readFile(`${dirOf('car-sale')}/img/video.mp4`), video);
+	assert.equal(w.fake.readFile(`${dirOf('car-sale')}/old-only.txt`), undefined);
+});
+
+test('update: a symlink or submodule in the Artifact is never an unchanged file, whatever its id: a regular file replaces it', async (t) => {
+	for (const mode of ['120000', '160000'] as const) {
+		const w = await world(t);
+		const folder = w.makeFolder();
+		const photo = `${dirOf('car-sale')}/img/photo.png`;
+		w.fake.commitFiles(
+			'publish: car-sale',
+			{ [`${dirOf('car-sale')}/index.html`]: readFileSync(join(folder, 'index.html')), [photo]: PHOTO },
+			{ modes: { [photo]: mode } },
+		);
+		const r = await w.run(['update', 'car-sale', folder]);
+		assert.equal(r.code, 0, r.stderr);
+		assert.doesNotMatch(r.stderr, /nothing changed/);
+		assert.equal(w.fake.modeOf(photo), '100644');
+		assert.deepEqual(w.fake.readFile(photo), PHOTO);
+	}
 });
 
 test('update: a changed Media file alone is a change', async (t) => {

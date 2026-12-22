@@ -14,7 +14,7 @@
 
 import { DeployUnconfirmed, Failure, GitHubFailure } from './failures.ts';
 import { MANIFEST_PATH, removeEntry, serialiseManifest, setEntry } from './manifest.ts';
-import type { FolderEntry, Head, InputFile, Repo } from './repo.ts';
+import type { FolderEntry, Head, InputFile, RemoteFile, Repo } from './repo.ts';
 import { linkFor, type SiteConfig } from './site.ts';
 
 // A change whose branch moved under it is rebuilt and retried this many times,
@@ -44,6 +44,8 @@ export interface Change {
 	slug: string;
 	// The Artifact folder's new files; none removes the folder.
 	files: readonly InputFile[];
+	// What the Artifact folder holds now, when the plan had to look.
+	remote?: readonly RemoteFile[];
 	// The Artifact already is exactly this: nothing to commit, nothing to deploy.
 	unchanged?: boolean;
 }
@@ -72,7 +74,7 @@ export async function landChange(
 		const before = await repo.readManifest(s.head.commit);
 		const manifest = change.verb === 'delete' ? removeEntry(before, change.slug) : setEntry(before, change.slug, change.files);
 		const rootFiles = [{ path: MANIFEST_PATH, content: Buffer.from(serialiseManifest(manifest)) }];
-		const commit = await repo.createCommit(s.head, { folder, files: change.files, rootFiles }, commitMessage(change.verb, change.slug));
+		const commit = await repo.createCommit(s.head, { folder, files: change.files, rootFiles, remote: change.remote }, commitMessage(change.verb, change.slug));
 		try {
 			await repo.moveBranch(commit);
 			return { change, site: s.site, commit };
