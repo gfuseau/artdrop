@@ -3,7 +3,7 @@
 // command reaches no other. Each Site is a repo of its own on the fake GitHub.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { configFolder, ENV, saveSites } from '../src/config.ts';
@@ -134,6 +134,29 @@ test('sites: a change lands on the branch the Site names, whatever characters it
 	assert.equal(r.code, 0, r.stderr);
 	assert.equal(repo.commit(repo.head()).parents[0], before);
 	assert.equal(publishedSlug(repo), 'poster');
+});
+
+test('sites: with no config, a command leaves no folder behind', async (t) => {
+	const w = await world(t);
+	const xdg = join(w.dir, 'empty-config');
+	for (const args of [['list'], ['status']]) {
+		assert.equal((await w.run(args, { env: { XDG_CONFIG_HOME: xdg } })).code, 2);
+		assert.ok(!existsSync(xdg));
+	}
+});
+
+test('sites: a config file that is a symlink stays one, and setup changes the file it leads to', async (t) => {
+	const w = await world(t);
+	const kept = join(w.dir, 'kept.json');
+	writeFileSync(kept, configText(w));
+	const xdg = join(w.dir, 'linked');
+	const file = join(xdg, 'artdrop', 'config.json');
+	mkdirSync(join(xdg, 'artdrop'), { recursive: true });
+	symlinkSync(kept, file);
+	const r = await w.run(['setup', '--site', 'second', '--repo', `${w.fake.owner}/${w.fake.repo}`], { env: { XDG_CONFIG_HOME: xdg } });
+	assert.equal(r.code, 0, r.stdout + r.stderr);
+	assert.ok(lstatSync(file).isSymbolicLink());
+	assert.deepEqual(Object.keys(JSON.parse(readFileSync(kept, 'utf8')).sites), ['blog', 'second']);
 });
 
 // The config file as it is on disk, written out: what a user may read or edit.

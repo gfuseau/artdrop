@@ -32,7 +32,7 @@ export async function installSkill(target?: string, force = false): Promise<stri
 	try {
 		await checkTarget(dir, force);
 		await mkdir(dir, { recursive: true });
-		for (const { name, content } of contents) await replaceFile(join(dir, name), content);
+		for (const { name, content } of contents) replaceFile(join(dir, name), content);
 	} catch (e) {
 		if (e instanceof Failure) throw e;
 		throw new Failure('filesystem', `can't install the skill in ${dir}: ${(e as Error).message}`);

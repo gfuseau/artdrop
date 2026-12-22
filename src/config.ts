@@ -5,9 +5,9 @@
 // config file, which the GitHub adapter reads from the target branch.
 
 import { execFile } from 'node:child_process';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import Conf from 'conf';
 import type { PollBudget } from './core/deploy.ts';
 import type { GetFault } from './core/output.ts';
 import { Failure } from './core/failures.ts';
@@ -15,6 +15,7 @@ import { isObject } from './core/json.ts';
 import { isNamedFormat, NAMED_FORMAT_RULE } from './core/names.ts';
 import { type CredentialStore, credentialStore, type FoundToken } from './credentials.ts';
 import { GITHUB_API_URL } from './github.ts';
+import { replaceFile } from './replace-file.ts';
 
 // Environment variables the Publisher reads. Only `token` and `site` are for
 // everyday use; the rest are test hooks (the GitHub base URL is the tests' seam).
@@ -36,9 +37,7 @@ type Env = Record<string, string | undefined>;
 
 // configFolder: where this machine's config and stored credentials live:
 // artdrop/ under XDG_CONFIG_HOME when that is set, on every OS, else in the
-// OS's usual place for a program's config. It is worked out here, not left to
-// `conf`: the token files go there too, `conf` would name it artdrop-nodejs, and
-// it follows XDG_CONFIG_HOME on Linux only.
+// OS's usual place for a program's config. The token files go there too.
 export function configFolder(env: Env = process.env): string {
 	if (env.XDG_CONFIG_HOME) return join(env.XDG_CONFIG_HOME, 'artdrop');
 	const home = env.HOME || homedir();
@@ -88,10 +87,6 @@ export function defaultBranch(sites: Sites, name: string): string {
 // An owner or a repo as GitHub names them: one path segment of its API's URLs.
 const GITHUB_NAME = /^(?!\.{1,2}$)[\w.-]+$/;
 
-function siteStore(env: Env): Conf<Record<string, unknown>> {
-	return new Conf({ cwd: configFolder(env), accessPropertiesByDotNotation: false });
-}
-
 function configFile(env: Env): string {
 	return join(configFolder(env), 'config.json');
 }
@@ -99,13 +94,15 @@ function configFile(env: Env): string {
 // loadSites: the configured Sites (none if there is no config yet). A config
 // file that can't be read as one is a failure, and is left as it is.
 export function loadSites(env: Env = process.env): Sites {
-	let stored: Record<string, unknown>;
+	let stored: unknown;
 	try {
-		stored = siteStore(env).store;
+		stored = JSON.parse(readFileSync(configFile(env), 'utf8'));
 	} catch (e) {
+		if (isMissing(e)) return { sites: {} };
 		throw new Failure('config', `can't read the Publisher config ${configFile(env)}: ${(e as Error).message}`);
 	}
 	const malformed = (why: string) => new Failure('config', `malformed Publisher config ${configFile(env)}: ${why}`);
+	if (!isObject(stored)) throw malformed('it must be an object');
 	const { default: byDefault, sites = {} } = stored;
 	if (byDefault !== undefined && typeof byDefault !== 'string') throw malformed('"default" must be the name of a Site');
 	if (!isObject(sites)) throw malformed('"sites" must be an object');
@@ -124,10 +121,26 @@ export function loadSites(env: Env = process.env): Sites {
 // saveSites: stores the Sites, in place of the ones stored before.
 export function saveSites({ default: byDefault, sites }: Sites, env: Env = process.env): void {
 	try {
-		siteStore(env).store = { ...(byDefault === undefined ? {} : { default: byDefault }), sites };
+		mkdirSync(configFolder(env), { recursive: true });
+		replaceFile(linkedFile(configFile(env)), `${JSON.stringify({ default: byDefault, sites }, null, '\t')}\n`);
 	} catch (e) {
 		throw new Failure('filesystem', `can't write the Publisher config ${configFile(env)}: ${(e as Error).message}`);
 	}
+}
+
+// linkedFile: the file a symlink leads to, or the path itself: a config kept
+// elsewhere, among someone's dotfiles say, is changed there.
+function linkedFile(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch (e) {
+		if (isMissing(e)) return path;
+		throw e;
+	}
+}
+
+function isMissing(e: unknown): boolean {
+	return (e as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
 function isGitHubName(v: unknown): v is string {

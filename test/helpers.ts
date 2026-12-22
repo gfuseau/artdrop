@@ -137,7 +137,7 @@ export function withKeyring(w: World, tokens: Record<string, string>): Record<st
 // it, HOME holds only the Publisher config (the fake's default repo as the default
 // Site, 'main'), the OS keyring counts as unavailable, and PATH holds no `gh`.
 // Torn down after the test.
-export async function world(t: TestContext): Promise<World> {
+export async function world(t: Pick<TestContext, 'after'>): Promise<World> {
 	const fake = await new FakeGitHub().start();
 	fake.seedSite();
 	const dir = mkdtempSync(join(tmpdir(), 'artdrop-test-'));
