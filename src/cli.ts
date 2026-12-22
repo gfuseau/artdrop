@@ -64,10 +64,11 @@ interface Result {
 	code?: number;
 }
 
-// The option of every command that targets a Site.
-const SITE_OPTION = { site: { type: 'string', value: 'name', about: 'the Site to use, instead of the default one' } } satisfies Record<string, Option>;
-// Those of every command that also gives a `json` result.
-const OPTIONS = { ...SITE_OPTION, json: { type: 'boolean', about: 'print one JSON object instead of text' } } satisfies Record<string, Option>;
+// The options of every command that targets a Site and gives a `json` result.
+const OPTIONS = {
+	site: { type: 'string', value: 'name', about: 'the Site to use, instead of the default one' },
+	json: { type: 'boolean', about: 'print one JSON object instead of text' },
+} satisfies Record<string, Option>;
 
 // By name; a name of two words is a command and its subcommand.
 const COMMANDS: Record<string, Command> = {
@@ -176,11 +177,11 @@ const COMMANDS: Record<string, Command> = {
 		group: 'This machine',
 		about: 'check your Sites, tokens and agent skill',
 		details: [
-			'It checks every Site, or the one named, and publishes nothing.',
+			'It publishes nothing.',
 		],
 		minArgs: 0,
 		maxArgs: 0,
-		options: OPTIONS,
+		options: { ...OPTIONS, site: { ...OPTIONS.site, about: 'check only this Site, instead of every one' } },
 		async run(_args, flags) {
 			const reports: SiteReport[] = [];
 			for (const site of targetSites(flags.site as string | undefined)) reports.push(await reportOn(site));
@@ -260,6 +261,14 @@ function isHelp(arg?: string): boolean {
 	return arg === '--help' || arg === '-h';
 }
 
+// help: `artdrop help [command]`. It only ever prints: any option is ignored.
+function help(args: string[]): number {
+	const words = args.filter((arg) => !arg.startsWith('-'));
+	if (words.length === 0) return print(mainHelp(COMMANDS));
+	const { name } = commandNamed([...words, '--help']);
+	return print(commandHelp(name, COMMANDS[name]!));
+}
+
 // refuseToken: a token given as an option of any command is refused, without
 // repeating it: other users could read it in the list of processes, and it
 // stays in the shell's history. setup's own --token-stdin and --shared-token
@@ -318,8 +327,7 @@ async function context(flags: Record<string, unknown>, config = configOf(flags))
 async function main(argv: string[]): Promise<number> {
 	try {
 		refuseToken(argv);
-		// `artdrop help <command>` is `artdrop <command> --help`.
-		if (argv[0] === 'help') argv = [...argv.slice(1), '--help'];
+		if (argv[0] === 'help') return help(argv.slice(1));
 		if (argv.length === 0 || isHelp(argv[0])) return print(mainHelp(COMMANDS));
 		const { name, rest } = commandNamed(argv);
 		const cmd = COMMANDS[name]!;

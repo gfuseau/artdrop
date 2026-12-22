@@ -59,6 +59,8 @@ For every Site (or the one in `--site` or `ARTDROP_SITE`), it says where the tok
 
 A **public** repository works too, and gets a notice: its Artifacts stay `noindex`, but anyone can find their Links on GitHub, so they are not strictly Unlisted.
 
+Its last line is about the agent skill (step 5): up to date, out of date or not installed. That never changes the exit code.
+
 ## 5. Install the skill
 
 Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. This copies it to `~/.agents/skills/artdrop`:

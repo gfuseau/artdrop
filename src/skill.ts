@@ -23,7 +23,7 @@ export async function bundledSkill(): Promise<{ folder: string; files: string[] 
 }
 
 // defaultFolder: where the skill goes without --target.
-const defaultFolder = (): string => join(homedir(), '.agents', 'skills', NAME);
+const defaultFolder = (): string => resolve(homedir(), '.agents', 'skills', NAME);
 
 // installSkill: puts the skill's files in `target`, the skill's own folder
 // (default: ~/.agents/skills/artdrop), and returns its absolute path. A folder
@@ -32,7 +32,7 @@ const defaultFolder = (): string => join(homedir(), '.agents', 'skills', NAME);
 export async function installSkill(target?: string, force = false): Promise<string> {
 	const { folder, files } = await bundledSkill();
 	const contents = await Promise.all(files.map(async (name) => ({ name, content: await readFile(join(folder, name)) })));
-	const dir = resolve(target ?? defaultFolder());
+	const dir = target === undefined ? defaultFolder() : resolve(target);
 	try {
 		await checkTarget(dir, force);
 		await mkdir(dir, { recursive: true });
@@ -75,24 +75,42 @@ function isThisSkill(text: string): boolean {
 export interface SkillReport {
 	path: string;
 	state: 'current' | 'outdated' | 'missing' | 'unreadable';
-	// Why it can't be read.
+	// Why it can't be read or, when outdated or missing, why an install would be
+	// refused there.
 	error?: string;
 }
 
 // checkSkill: compares the skill's own files only, the ones an install writes.
 export async function checkSkill(): Promise<SkillReport> {
 	const { folder, files } = await bundledSkill();
-	const path = defaultFolder();
+	let path = `~/.agents/skills/${NAME}`;
 	try {
-		const main = await readFile(join(path, MAIN), 'utf8').catch(ifMissing);
-		if (main === undefined || !isThisSkill(main)) return { path, state: 'missing' };
-		for (const name of files) {
-			const [bundled, installed] = await Promise.all([readFile(join(folder, name)), readFile(join(path, name)).catch(ifMissing)]);
-			if (!installed?.equals(bundled)) return { path, state: 'outdated' };
-		}
-		return { path, state: 'current' };
+		// Throws for a user with no home folder.
+		path = defaultFolder();
+		const state = await compare(path, folder, files);
+		return { path, state, ...(state !== 'current' && { error: await refusal(path) }) };
 	} catch (e) {
 		return { path, state: 'unreadable', error: (e as Error).message };
+	}
+}
+
+async function compare(path: string, folder: string, files: string[]): Promise<'current' | 'outdated' | 'missing'> {
+	const main = await readFile(join(path, MAIN), 'utf8').catch(ifMissing);
+	if (main === undefined || !isThisSkill(main)) return 'missing';
+	for (const name of files) {
+		const [bundled, installed] = await Promise.all([readFile(join(folder, name)), readFile(join(path, name)).catch(ifMissing)]);
+		if (!installed?.equals(bundled)) return 'outdated';
+	}
+	return 'current';
+}
+
+// refusal: why `artdrop skill install` would refuse this folder; undefined if it wouldn't.
+async function refusal(path: string): Promise<string | undefined> {
+	try {
+		await checkTarget(path, false);
+	} catch (e) {
+		if (e instanceof Failure) return e.message;
+		throw e;
 	}
 }
 
@@ -101,7 +119,7 @@ export function skillLine({ path, state, error }: SkillReport): string {
 	const says = {
 		current: `up to date, in ${path}`,
 		outdated: `out of date, in ${path}`,
-		missing: `not in ${path} ('artdrop skill install' puts it there)`,
+		missing: error ? `not installed: ${error}` : `not in ${path} ('artdrop skill install' puts it there)`,
 		unreadable: `can't be checked: ${error}`,
 	};
 	return `agent skill: ${says[state]}`;
@@ -114,7 +132,7 @@ export function skillJson({ path, state, error }: SkillReport): object {
 
 // skillNotice: what to do about an outdated skill; none for any other. The
 // installed one may also be newer than this Publisher, or edited by hand.
-export function skillNotice({ path, state }: SkillReport): string | undefined {
+export function skillNotice({ path, state, error }: SkillReport): string | undefined {
 	if (state !== 'outdated') return undefined;
-	return `the agent skill in ${path} is not the one this artdrop comes with: 'artdrop skill install' replaces it`;
+	return `the agent skill in ${path} is not the one this artdrop comes with: ${error ?? "'artdrop skill install' replaces it"}`;
 }

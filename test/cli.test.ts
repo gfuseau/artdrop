@@ -15,7 +15,7 @@ for (const args of [['publish'], ['publish', 'a.html', 'b', 'c'], ['publish', '-
 	});
 }
 
-test('usage: an unknown command is named, with the usage, and exits 2', async (t) => {
+test('usage: an unknown command is named, points at the help and exits 2', async (t) => {
 	const w = await world(t);
 	const r = await w.run(['frobnicate']);
 	assert.equal(r.code, 2);
@@ -80,6 +80,26 @@ test("help: a page named --help after '--' is an argument like any other", async
 	const r = await w.run(['publish', '--', '--help']);
 	assert.equal(r.code, 1);
 	assert.equal(r.stdout, '');
+	assert.match(r.stderr, /not a file or folder: --help/);
+});
+
+test("help: 'help <command>' never runs the command, whatever follows it", async (t) => {
+	const w = await world(t);
+	for (const args of [['list', '--'], ['delete', '--'], ['status', '--site'], ['skill', '--']]) {
+		const r = await w.run(['help', ...args]);
+		assert.equal(r.code, 0, r.stderr);
+		assert.ok(r.stdout.startsWith(`artdrop ${args[0]}`), r.stdout);
+	}
+	assert.deepEqual(w.fake.requests, []);
+	const unknown = await w.run(['help', 'frobnicate']);
+	assert.equal(unknown.code, 2);
+	assert.match(unknown.stderr, /unknown command: frobnicate/);
+});
+
+test('help: status says that --site narrows it from every Site, not from the default one', async (t) => {
+	const w = await world(t);
+	const { stdout } = await w.run(['status', '--help']);
+	assert.match(stdout, /--site <name>  check only this Site, instead of every one/);
 });
 
 // assertFits: no line is wider than a small terminal.

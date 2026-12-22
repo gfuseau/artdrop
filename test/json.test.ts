@@ -214,6 +214,21 @@ test('status --json: an outdated agent skill is a warning, and the object stays 
 	assert.match(warnings[0]!, /artdrop skill install/);
 });
 
+test('status --json: an agent skill that can\'t be read gives its error, no warning, and the object stays ok', async (t) => {
+	const w = await world(t);
+	const path = join(w.home, '.agents', 'skills', 'artdrop');
+	mkdirSync(join(path, 'SKILL.md'), { recursive: true });
+	const r = await w.run(['status', '--json']);
+	assert.equal(r.code, 0);
+	assert.equal(r.stderr, '');
+	const { ok, skill, warnings } = parsed(r) as { ok: boolean; skill: { path: string; state: string; error: string }; warnings: string[] };
+	assert.equal(ok, true);
+	assert.equal(skill.path, path);
+	assert.equal(skill.state, 'unreadable');
+	assert.match(skill.error, /EISDIR/);
+	assert.deepEqual(warnings, []);
+});
+
 test('status --json: a failed check still prints the object, not ok, with why and what to fix, and exits 1', async (t) => {
 	const w = await world(t);
 	w.fake.changeMode = { kind: 'noContents' };

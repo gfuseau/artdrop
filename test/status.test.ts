@@ -3,7 +3,7 @@
 // publishes nothing: its one write is a blob no commit holds.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { configFolder, ENV, saveSites } from '../src/config.ts';
@@ -207,11 +207,38 @@ test('status: another skill in the folder is not artdrop\'s, and one that can\'t
 	writeFileSync(join(folder, 'SKILL.md'), '---\nname: other\n---\n');
 	const other = await w.run(['status']);
 	assert.equal(other.code, 0);
-	assert.match(other.lastLine, /^agent skill: not in /);
+	assert.match(other.lastLine, /^agent skill: not installed: .* holds something other than the artdrop skill: .*--force/);
 
 	rmSync(join(folder, 'SKILL.md'));
 	mkdirSync(join(folder, 'SKILL.md'));
 	const unreadable = await w.run(['status']);
 	assert.equal(unreadable.code, 0);
 	assert.match(unreadable.lastLine, /^agent skill: can't be checked: /);
+});
+
+test('status: an outdated or dangling symlink says to remove it, since skill install refuses one', async (t) => {
+	const w = await world(t);
+	const skills = join(w.home, '.agents', 'skills');
+	const link = join(skills, 'artdrop');
+	const copy = join(w.dir, 'copy');
+	mkdirSync(skills, { recursive: true });
+	symlinkSync(copy, link);
+	const dangling = await w.run(['status']);
+	assert.equal(dangling.code, 0);
+	assert.match(dangling.lastLine, /^agent skill: not installed: .* is a symlink: remove it first/);
+
+	mkdirSync(copy);
+	writeFileSync(join(copy, 'SKILL.md'), '---\nname: artdrop\n---\nolder\n');
+	const outdated = await w.run(['status']);
+	assert.equal(outdated.code, 0);
+	assert.match(outdated.lastLine, /^agent skill: out of date/);
+	assert.match(outdated.stderr, /is a symlink: remove it first/);
+	assert.doesNotMatch(outdated.stderr, /replaces it/);
+});
+
+test('status: the path of the agent skill is absolute even when HOME is not', async (t) => {
+	const w = await world(t);
+	const r = await w.run(['status', '--json'], { env: { HOME: 'here', XDG_CONFIG_HOME: join(w.home, '.config') } });
+	assert.equal(r.code, 0, r.stderr);
+	assert.equal(JSON.parse(r.stdout).skill.path, join(w.cwd, 'here', '.agents', 'skills', 'artdrop'));
 });
