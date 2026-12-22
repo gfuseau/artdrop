@@ -1,10 +1,10 @@
 {
-	"name": "artifact-publisher",
+	"name": "artdrop",
 	"private": true,
 	"version": "0.0.0",
 	"type": "module",
 	"bin": {
-		"artifact": "src/cli.ts"
+		"artdrop": "src/cli.ts"
 	},
 	"engines": {
 		"node": ">=26"

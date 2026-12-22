@@ -19,20 +19,20 @@ export const TARGET = { owner: 'gfuseau', repo: 'artifacts', branch: 'main' } as
 // Environment variables the Publisher reads. Only `token` is for everyday use;
 // the rest are test hooks (the GitHub base URL is the tests' seam).
 export const ENV = {
-	token: 'ARTIFACT_GITHUB_TOKEN',
-	apiUrl: 'ARTIFACT_GITHUB_API_URL',
-	pollSecs: 'ARTIFACT_POLL_SECS',
-	runFindPolls: 'ARTIFACT_RUN_FIND_POLLS',
-	runWaitPolls: 'ARTIFACT_RUN_WAIT_POLLS',
-	testSlugs: 'ARTIFACT_TEST_SLUGS',
+	token: 'ARTDROP_GITHUB_TOKEN',
+	apiUrl: 'ARTDROP_GITHUB_API_URL',
+	pollSecs: 'ARTDROP_POLL_SECS',
+	runFindPolls: 'ARTDROP_RUN_FIND_POLLS',
+	runWaitPolls: 'ARTDROP_RUN_WAIT_POLLS',
+	testSlugs: 'ARTDROP_TEST_SLUGS',
 	// `fail:<n>` or `hang:<n>`: get's forced filesystem failure after n files.
-	getFault: 'ARTIFACT_TEST_GET_FAULT',
+	getFault: 'ARTDROP_TEST_GET_FAULT',
 } as const;
 
 // Where the token comes from, in this order (decided in #30): the env var
-// ARTIFACT_GITHUB_TOKEN, else this user-only file (mode 600, surrounding
+// ARTDROP_GITHUB_TOKEN, else this user-only file (mode 600, surrounding
 // whitespace trimmed), else `gh auth token`.
-export const TOKEN_FILE = '.config/artifact/token'; // under the home directory
+export const TOKEN_FILE = '.config/artdrop/token'; // under the home directory
 
 // Deploy wait defaults: seconds between polls, polls to find the run for the
 // commit, polls to wait for it. The deploy job times out after 20 minutes and

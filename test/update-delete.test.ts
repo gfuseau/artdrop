@@ -1,4 +1,4 @@
-// `artifact update <slug> <file|dir>` and `artifact delete <slug>`, driven as a
+// `artdrop update <slug> <file|dir>` and `artdrop delete <slug>`, driven as a
 // black box against the fake GitHub.
 
 import assert from 'node:assert/strict';
@@ -195,7 +195,7 @@ test('update: a bad number of arguments prints usage and commits nothing', async
 	const before = w.fake.head();
 	const r = await w.run(['update', 'car-sale']);
 	assert.equal(r.code, 2);
-	assert.match(r.stderr, /usage: artifact update <slug> <file\|dir>/);
+	assert.match(r.stderr, /usage: artdrop update <slug> <file\|dir>/);
 	assert.equal(w.fake.requests.length, 0);
 	assertNothingCommitted(w, before);
 });
@@ -347,7 +347,7 @@ test('delete: wrong number of arguments prints usage and commits nothing', async
 	for (const args of [['delete'], ['delete', 'car-sale', 'extra']]) {
 		const r = await w.run(args);
 		assert.equal(r.code, 2);
-		assert.match(r.stderr, /usage: artifact delete <slug>/);
+		assert.match(r.stderr, /usage: artdrop delete <slug>/);
 	}
 	assertNothingCommitted(w, before);
 });

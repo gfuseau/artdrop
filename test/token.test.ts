@@ -1,5 +1,5 @@
-// Where the Publisher finds its GitHub token: ARTIFACT_GITHUB_TOKEN, else
-// ~/.config/artifact/token (user-only, trimmed), else `gh auth token`. The fake
+// Where the Publisher finds its GitHub token: ARTDROP_GITHUB_TOKEN, else
+// ~/.config/artdrop/token (user-only, trimmed), else `gh auth token`. The fake
 // GitHub answers 401 to any other token, so a publish succeeds only with the
 // right one.
 
@@ -26,7 +26,7 @@ function fakeGh(w: World, token: string): string {
 	return bin;
 }
 
-test('token: read from ~/.config/artifact/token, surrounding whitespace trimmed, when the env var is unset', async (t) => {
+test('token: read from ~/.config/artdrop/token, surrounding whitespace trimmed, when the env var is unset', async (t) => {
 	const w = await world(t);
 	writeTokenFile(w, `\n  ${w.fake.token}  \n`);
 	const r = await w.run(['publish', w.makeHtml()], { env: { [ENV.token]: '' } });
@@ -64,7 +64,8 @@ test('token: with no token anywhere, publish fails saying where to put one, and 
 	const r = await w.run(['publish', w.makeHtml()], { env: { [ENV.token]: '' } });
 	assert.equal(r.code, 1);
 	assert.equal(r.stdout, '');
-	assert.match(r.stderr, new RegExp(`no GitHub token: set ${ENV.token}`));
+	// Written out, not read from the config, so a changed name fails here.
+	assert.equal(r.stderr, 'artdrop: no GitHub token: set ARTDROP_GITHUB_TOKEN, put one in ~/.config/artdrop/token (mode 600), or log in with gh\n');
 	assert.equal(w.fake.head(), before);
 	assert.deepEqual(w.fake.requests, []);
 });

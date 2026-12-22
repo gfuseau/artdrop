@@ -204,7 +204,7 @@ export class GitHub implements Repo {
 	// probeWrite: proves Contents write with a harmless write: an unreferenced
 	// blob (no ref moves, nothing is published; GitHub garbage-collects it).
 	async probeWrite(): Promise<void> {
-		await this.json('POST', 'git/blobs', { content: 'artifact token check', encoding: 'utf-8' });
+		await this.json('POST', 'git/blobs', { content: 'artdrop token check', encoding: 'utf-8' });
 	}
 
 	async webUrl(): Promise<string> {
@@ -255,7 +255,7 @@ export class GitHub implements Repo {
 					accept,
 					authorization: `Bearer ${this.opts.token}`,
 					'x-github-api-version': '2022-11-28',
-					'user-agent': 'artifact-publisher',
+					'user-agent': 'artdrop',
 					...(body === undefined ? {} : { 'content-type': 'application/json' }),
 				},
 				body: body === undefined ? undefined : JSON.stringify(body),

@@ -1,4 +1,4 @@
-// `artifact publish <file>`, driven as a black box against the fake GitHub.
+// `artdrop publish <file>`, driven as a black box against the fake GitHub.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';

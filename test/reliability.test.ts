@@ -1,5 +1,5 @@
 // Races, failures and unconfirmed deploys: the all-or-nothing and "done means
-// live" guarantees, driven through `artifact publish` against the fake GitHub's
+// live" guarantees, driven through `artdrop publish` against the fake GitHub's
 // change and deploy modes.
 
 import assert from 'node:assert/strict';

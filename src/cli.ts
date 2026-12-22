@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// artifact: the Publisher's command line.
-//   artifact publish <file|dir> [name]
-//   artifact update <slug> <file|dir>
-//   artifact get <slug> <dir>
-//   artifact delete <slug>
-//   artifact list [words...] [--all]
+// artdrop: the Publisher's command line.
+//   artdrop publish <file|dir> [name]
+//   artdrop update <slug> <file|dir>
+//   artdrop get <slug> <dir>
+//   artdrop delete <slug>
+//   artdrop list [words...] [--all]
 // Parses arguments, reads the input files, calls the Publisher core and prints
 // the result. The contract agents rely on: on success the Link is the last
-// stdout line; warnings and failures go to stderr, prefixed `artifact:`; the
+// stdout line; warnings and failures go to stderr, prefixed `artdrop:`; the
 // exit code says how it ended (EXIT below).
 
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
@@ -99,7 +99,7 @@ const COMMANDS: Record<string, Command> = {
 
 function usageLine(cmd?: string): string {
 	const usages = cmd ? [COMMANDS[cmd]!.usage] : Object.values(COMMANDS).map((c) => c.usage);
-	return `usage: artifact ${usages.join(' | ')}`;
+	return `usage: artdrop ${usages.join(' | ')}`;
 }
 
 async function context(): Promise<Context> {
@@ -143,7 +143,7 @@ async function main(argv: string[]): Promise<number> {
 // failureMessage: a failure as a person reads it, with what to do next where
 // the next step is a command.
 function failureMessage(e: Failure): string {
-	if (e instanceof NoSuchArtifact) return `${e.message}: see 'artifact list'`;
+	if (e instanceof NoSuchArtifact) return `${e.message}: see 'artdrop list'`;
 	if (e instanceof DeployUnconfirmed) return unconfirmedMessage(e.facts);
 	return e.message;
 }
@@ -168,7 +168,7 @@ function unconfirmedMessage({ verb, link, reason, workflow, branch }: Unconfirme
 }
 
 function printErr(message: string): void {
-	for (const line of message.split('\n')) process.stderr.write(`artifact: ${line}\n`);
+	for (const line of message.split('\n')) process.stderr.write(`artdrop: ${line}\n`);
 }
 
 // An interrupted get removes what it already wrote (output.ts).

@@ -7,7 +7,7 @@ description: Use when the user asks to publish, update, delete or find a "gfusea
 
 Publishes an **Artifact** (a self-contained web page) to the user's own **Site** and gives back a **Link**. Every Artifact is **Unlisted**: anyone holding the Link can open it, nobody can discover it.
 
-`artifact` below means `node <checkout>/src/cli.ts`, where `<checkout>` is the `artdrop` checkout this skill folder (`<checkout>/skill`) is symlinked from. It is not on PATH. Run it from anywhere: it talks to GitHub's API with the user's token, after `pnpm install --frozen-lockfile` once in `<checkout>`. A machine that has never published needs the token set up first: see `<checkout>/docs/setup.md`. If a command fails with "no GitHub token", or an auth message from GitHub, tell the user to follow that guide; don't look for a token yourself.
+`artdrop` below means `node <checkout>/src/cli.ts`, where `<checkout>` is the `artdrop` checkout this skill folder (`<checkout>/skill`) is symlinked from. It is not on PATH. Run it from anywhere: it talks to GitHub's API with the user's token, after `pnpm install --frozen-lockfile` once in `<checkout>`. A machine that has never published needs the token set up first: see `<checkout>/docs/setup.md`. If a command fails with "no GitHub token", or an auth message from GitHub, tell the user to follow that guide; don't look for a token yourself.
 
 Publish, update and delete only when the user asks. Each one goes live for anyone holding the Link.
 
@@ -15,12 +15,12 @@ Publish, update and delete only when the user asks. Each one goes live for anyon
 
 | Goal | Command |
 |---|---|
-| **Publish**, random Link (default) | `artifact publish <file\|dir>` |
-| **Publish**, **Named** Link | `artifact publish <file\|dir> <name>` |
-| Update (replaces the content at the same Link) | `artifact update <slug> <file\|dir>` |
-| **Get** a copy of an Artifact's files to edit | `artifact get <slug> <dir>` |
-| **Delete** (the Link stops working) | `artifact delete <slug>` |
-| Find | `artifact list <words>` |
+| **Publish**, random Link (default) | `artdrop publish <file\|dir>` |
+| **Publish**, **Named** Link | `artdrop publish <file\|dir> <name>` |
+| Update (replaces the content at the same Link) | `artdrop update <slug> <file\|dir>` |
+| **Get** a copy of an Artifact's files to edit | `artdrop get <slug> <dir>` |
+| **Delete** (the Link stops working) | `artdrop delete <slug>` |
+| Find | `artdrop list <words>` |
 
 - `<slug>` is the Link's last path segment, e.g. `k3m9x2vp` in `…/k3m9x2vp/`.
 - A single file is published as the Artifact's `index.html`. A folder needs a top-level `index.html`.

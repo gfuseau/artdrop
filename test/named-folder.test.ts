@@ -1,4 +1,4 @@
-// `artifact publish <file|dir> [name]`: Named Links, folder input, Media and
+// `artdrop publish <file|dir> [name]`: Named Links, folder input, Media and
 // the input checks made before anything is committed. Black box, against the
 // fake GitHub.
 
@@ -49,7 +49,7 @@ test('publish: a name that looks like an option is a usage error, and nothing is
 	const before = w.fake.head();
 	const r = await w.run(['publish', w.makeHtml(), '-car']);
 	assert.equal(r.code, 2);
-	assert.match(r.stderr, /usage: artifact publish/);
+	assert.match(r.stderr, /usage: artdrop publish/);
 	assert.equal(w.fake.head(), before);
 });
 
@@ -244,7 +244,7 @@ test('publish: a file without <title> warns on stderr, still publishes, bytes un
 	writeFileSync(html, '<!doctype html><p>no title here</p>\n');
 	const r = await w.run(['publish', html, 'untitled']);
 	assert.equal(r.code, 0, r.stderr);
-	assert.match(r.stderr, /^artifact: warning: .*untitled\.html has no <title>/m);
+	assert.match(r.stderr, /^artdrop: warning: .*untitled\.html has no <title>/m);
 	assert.equal(r.stdout, `${linkFor('untitled')}\n`);
 	assert.deepEqual(w.fake.readFile(`${SITE.artifactFolder}/untitled/index.html`), readFileSync(html));
 });

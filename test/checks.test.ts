@@ -22,7 +22,7 @@ async function warnings(t: TestContext, html: string): Promise<string[]> {
 	const r = await w.run(['publish', page, NAME]);
 	assert.equal(r.code, 0, r.stderr);
 	assert.equal(r.lastLine, LINK);
-	return r.stderr.split('\n').filter((l) => l.startsWith('artifact: warning: '));
+	return r.stderr.split('\n').filter((l) => l.startsWith('artdrop: warning: '));
 }
 
 test('checks: a page passing every check gives no warning', async (t) => {
@@ -96,7 +96,7 @@ test('checks: update runs the same checks on the new index.html', async (t) => {
 	const r = await w.run(['update', NAME, page]);
 	assert.equal(r.code, 0, r.stderr);
 	assert.equal(r.lastLine, LINK);
-	assert.match(r.stderr, /^artifact: warning: .*page\.html has no viewport meta tag/m);
+	assert.match(r.stderr, /^artdrop: warning: .*page\.html has no viewport meta tag/m);
 });
 
 test('title: read as a browser does (CRLF, extra spaces, entities), as list shows it', async (t) => {

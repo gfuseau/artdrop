@@ -1,4 +1,4 @@
-// `artifact list [words…] [--all]`: one GraphQL request to the fake GitHub, no
+// `artdrop list [words…] [--all]`: one GraphQL request to the fake GitHub, no
 // commit, no deploy query.
 
 import assert from 'node:assert/strict';
@@ -142,7 +142,7 @@ test('list: an unknown option is refused with the usage, asking GitHub nothing',
 	const w = await world(t);
 	const r = await w.run(['list', '--bogus']);
 	assert.equal(r.code, 2);
-	assert.match(r.stderr, /usage: artifact list \[words\.\.\.\] \[--all\]/);
+	assert.match(r.stderr, /usage: artdrop list \[words\.\.\.\] \[--all\]/);
 	assert.deepEqual(w.fake.requests, []);
 });
 

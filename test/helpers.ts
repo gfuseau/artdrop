@@ -75,7 +75,8 @@ export interface World {
 	cwd: string; // where the CLI runs: neither the Publisher's folder nor the repo
 	home: string; // HOME for the CLI: never the real one
 	env: Record<string, string>;
-	run(args: string[], opts?: { cwd?: string; env?: Record<string, string> }): Promise<CliResult>;
+	// stdin: what the CLI reads on stdin, then end of input (no stdin by default).
+	run(args: string[], opts?: { cwd?: string; env?: Record<string, string>; stdin?: string | Buffer }): Promise<CliResult>;
 	makeHtml(name?: string, title?: string): string;
 	// An Artifact folder: a titled index.html and img/photo.png (odd bytes).
 	makeFolder(name?: string): string;
@@ -87,7 +88,7 @@ export interface World {
 export async function world(t: TestContext): Promise<World> {
 	const fake = await new FakeGitHub().start();
 	fake.seedSite();
-	const dir = mkdtempSync(join(tmpdir(), 'artifact-test-'));
+	const dir = mkdtempSync(join(tmpdir(), 'artdrop-test-'));
 	const cwd = join(dir, 'elsewhere');
 	const home = join(dir, 'home');
 	const emptyBin = join(dir, 'empty-bin');
@@ -112,7 +113,7 @@ export async function world(t: TestContext): Promise<World> {
 		cwd,
 		home,
 		env,
-		run: (args, opts = {}) => runCli(args, opts.cwd ?? cwd, { ...env, ...opts.env }),
+		run: (args, opts = {}) => runCli(args, opts.cwd ?? cwd, { ...env, ...opts.env }, opts.stdin),
 		makeHtml(name = 'page.html', title = 'Test page') {
 			const path = join(dir, name);
 			writeFileSync(path, `<!doctype html><title>${title}</title><p>hello</p>\n`);
@@ -129,19 +130,24 @@ export async function world(t: TestContext): Promise<World> {
 }
 
 // runCli: the real CLI, with exactly this environment (nothing inherited).
-export function runCli(args: string[], cwd: string, env: Record<string, string>): Promise<CliResult> {
-	return runScript(CLI, args, cwd, env);
+export function runCli(args: string[], cwd: string, env: Record<string, string>, stdin?: string | Buffer): Promise<CliResult> {
+	return runScript(CLI, args, cwd, env, stdin);
 }
 
 // runScript: one of the Publisher's scripts (the CLI, check-token) as its own
 // process, with exactly this environment (nothing inherited).
-export function runScript(script: string, args: string[], cwd: string, env: Record<string, string>): Promise<CliResult> {
+export function runScript(script: string, args: string[], cwd: string, env: Record<string, string>, stdin?: string | Buffer): Promise<CliResult> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [script, ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+		const child = spawn(process.execPath, [script, ...args], { cwd, env, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
 		let stdout = '';
 		let stderr = '';
-		child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
-		child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
+		// A CLI that exits before reading its stdin breaks the pipe: not a failure.
+		child.stdin?.on('error', (e: NodeJS.ErrnoException) => {
+			if (e.code !== 'EPIPE') reject(e);
+		});
+		child.stdin?.end(stdin);
+		child.stdout!.setEncoding('utf8').on('data', (d) => (stdout += d));
+		child.stderr!.setEncoding('utf8').on('data', (d) => (stderr += d));
 		child.on('error', reject);
 		child.on('close', (code) => {
 			const lines = stdout.split('\n').filter((l) => l !== '');

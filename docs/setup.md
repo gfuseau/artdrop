@@ -16,15 +16,15 @@ One token per machine keeps a lost machine's token revocable on its own.
 
 The Publisher looks for the token in this order and uses the first it finds (the home is `src/config.ts`: `ENV`, `TOKEN_FILE`, `foundToken`):
 
-1. the environment variable `ARTIFACT_GITHUB_TOKEN`;
-2. the file `~/.config/artifact/token` (surrounding whitespace is trimmed). It must be mode 600: a file other users can read is refused;
+1. the environment variable `ARTDROP_GITHUB_TOKEN`;
+2. the file `~/.config/artdrop/token` (surrounding whitespace is trimmed). It must be mode 600: a file other users can read is refused;
 3. `gh auth token`, if the GitHub CLI is logged in. A fallback only: `gh`'s own token is broader than this one.
 
 ```sh
-mkdir -p ~/.config/artifact
-install -m 600 /dev/null ~/.config/artifact/token
+mkdir -p ~/.config/artdrop
+install -m 600 /dev/null ~/.config/artdrop/token
 # paste the token, then Enter and Ctrl-D (it is not echoed to the screen history):
-cat > ~/.config/artifact/token
+cat > ~/.config/artdrop/token
 ```
 
 ## 3. Install Node, pnpm, and the Publisher's dependencies
