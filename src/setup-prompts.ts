@@ -18,6 +18,10 @@ async function answered<T>(prompt: Promise<T>): Promise<Exclude<T, symbol>> {
 
 // ask: every answer; undefined if the user left.
 export async function ask(given: Partial<Answers>, configured: Sites): Promise<Answers | undefined> {
+	// Some terminals say they are 0 columns wide, and the prompts would put every
+	// character on its own line.
+	process.stdout.columns ||= 80;
+	process.stdout.rows ||= 24;
 	try {
 		return await questions(given, configured);
 	} catch (e) {

@@ -53,14 +53,14 @@ With `--json`, every command but `setup` and `skill install` prints one JSON obj
 
 ## Development
 
-Node runs the TypeScript directly, with no build step: `node src/cli.ts <command>` in place of `artdrop <command>`. Only the npm package is compiled, into the one file `dist/cli.js` (`tsdown.config.ts`).
+Node runs the TypeScript directly, with no build step. `pnpm run sandbox <command>` tries a command against a fake GitHub (`scripts/sandbox.ts`); `node src/cli.ts <command>` is the real thing, on this machine's own Sites. Only the npm package is compiled, into the one file `dist/cli.js` (`tsdown.config.ts`).
 
 - `src/cli.ts`: the command line (arguments, output contract, exit codes).
 - `src/input-files.ts`: reads publish's and update's input from disk, or publish's from stdin.
 - `src/setup.ts`, `src/setup-prompts.ts`: `artdrop setup`, saving a Site and its token, and the questions it asks in a terminal.
 - `src/status.ts`: the report of `artdrop status`, which `setup` ends with.
 - `src/skill.ts`: `artdrop skill install`, copying the agent skill in `skill/`.
-- `src/replace-file.ts`: writes a token file or a skill file whole.
+- `src/replace-file.ts`: writes the config, a token file or a skill file whole.
 - `src/core/`: the Publisher core: operations, input rules, publish checks and the change and deploy protocols; the `Repo` port (`repo.ts`) is what the adapter implements.
 - `src/github.ts`: the GitHub adapter, the only module that talks to GitHub.
 - `src/config.ts`: the Publisher config: the named Sites and which one a command targets, token lookup, environment hooks.

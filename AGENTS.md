@@ -2,7 +2,7 @@
 
 The standalone **Publisher** CLI (and future MCP server) that writes **Artifacts** into one or more **Site** repositories over GitHub's API, deployed to Cloudflare Workers Static Assets.
 
-All work in this repo goes through a PR with a merge commit. Review judgement calls: `CODING_STANDARDS.md`.
+All work in this repo goes through a PR, squash-merged. Review judgement calls: `CODING_STANDARDS.md`.
 
 **Scope**: before proposing or building a feature, place it in `VISION.md` (Goals, Later, Non-goals).
 
@@ -12,12 +12,14 @@ All work in this repo goes through a PR with a merge commit. Review judgement ca
 |---|---|
 | Dependencies (once per checkout) | `pnpm install --frozen-lockfile` |
 | Type check, module boundaries, tests | `pnpm run typecheck && pnpm run lint && pnpm test` |
-| Set up a Site and its token on a machine (`artdrop setup`) | `node src/cli.ts setup` |
-| Check a machine's Sites and tokens, publishing nothing (`artdrop status`) | `node src/cli.ts status` |
+| Try the CLI by hand, against a fake GitHub (no command: a shell with `artdrop` in it) | `pnpm run sandbox <command>` |
 | Compile the npm package into `dist/` | `pnpm run build` |
 | Check the package as users get it (packed, installed, run from `node_modules`), on the pinned Node and on Node 22 | `pnpm run build && pnpm run smoke && mise exec node@22 -- pnpm run smoke` |
 | Install `artdrop` on a machine (npm, `npx`, or from this checkout) | `README.md`, Install |
 | Workflows, after editing `.github/workflows/` | `mise x actionlint@1.7.12 -- actionlint` |
+
+- **Hand runs go through the sandbox.** `node src/cli.ts` and an installed `artdrop` use this machine's own Sites and tokens: a `publish` there is live.
+- **Don't split `pnpm test`** to make it faster: it already runs its files in parallel.
 
 ## Agent skills
 

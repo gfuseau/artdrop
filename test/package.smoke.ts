@@ -89,8 +89,9 @@ test('package: skill install copies the skill the package holds', async (t) => {
 // presses Ctrl-C once `question` is on screen.
 function ctrlCAt(w: World, question: string, args: string[], env: Record<string, string>): Promise<{ code: number | null; screen: string }> {
 	return new Promise((resolve, reject) => {
-		// script's terminal has no width of its own, and would wrap every character.
-		const command = `stty cols 100 rows 40; ${[artdrop, ...args].join(' ')}`;
+		// script's terminal says it is 0 columns wide, as some others do: setup must
+		// still ask its questions on whole lines.
+		const command = [artdrop, ...args].join(' ');
 		const child = spawn('/usr/bin/script', ['--quiet', '--return', '--command', command, '/dev/null'], { cwd: w.cwd, env: { ...w.env, ...env, PATH: `${nodeOnly}:/usr/bin:/bin`, SHELL: '/bin/sh', TERM: 'xterm' }, timeout: 20_000 });
 		let screen = '';
 		let pressed = false;

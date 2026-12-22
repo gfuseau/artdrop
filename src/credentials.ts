@@ -160,7 +160,7 @@ async function writeTokenFile(folder: string, file: string, token: string): Prom
 	try {
 		await mkdir(folder, { recursive: true, mode: 0o700 });
 		await chmod(folder, 0o700);
-		await replaceFile(file, `${token}\n`, 0o600);
+		replaceFile(file, `${token}\n`, 0o600);
 	} catch (e) {
 		throw new Failure('filesystem', `can't write ${file}: ${(e as Error).message}`);
 	}
