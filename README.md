@@ -2,14 +2,15 @@
 
 The TypeScript **Publisher** (ADR 0001, ADR 0002): writes **Artifacts** into a **Site** repository through GitHub's API. Node and pnpm (pinned in `mise.toml`), run directly in development with no build step.
 
-    node src/cli.ts publish <file|dir> [name]
+    node src/cli.ts publish <file|dir> [name] [--site <name>]
 
 - `src/cli.ts`: the command line (arguments, output contract, exit codes).
 - `src/input-files.ts`: reads publish's and update's input from disk.
 - `src/check-token.ts`: `pnpm run check-token`, proving a machine's token.
 - `src/core/`: the Publisher core: operations, input rules, publish checks and the change and deploy protocols; the `Repo` port (`repo.ts`) is what the adapter implements.
 - `src/github.ts`: the GitHub adapter, the only module that talks to GitHub.
-- `src/config.ts`: the Publisher config: target repo and branch, token lookup, environment hooks.
+- `src/config.ts`: the Publisher config: the named Sites and which one a command targets, token lookup, environment hooks.
+- `src/credentials.ts`: the tokens stored on this machine, in the OS keyring or in user-only files.
 
 Site facts are not here: each Site declares them in `site.config.json` at the root of its repository, read from the target branch through the API.
 

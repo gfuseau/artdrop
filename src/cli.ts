@@ -12,7 +12,7 @@
 // exit code says how it ended (EXIT below).
 
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-import { githubToken, loadConfig } from './config.ts';
+import { foundToken, loadConfig } from './config.ts';
 import { DeployUnconfirmed, Failure, NoSuchArtifact, type Unconfirmed } from './core/failures.ts';
 import { listArtifacts } from './core/list.ts';
 import { slugSource } from './core/names.ts';
@@ -113,7 +113,8 @@ function usageLine(cmd?: string): string {
 // context: what the core needs to act on the target Site.
 async function context(flags: Record<string, unknown>): Promise<Context> {
 	const config = loadConfig(flags.site as string | undefined);
-	const repo = new GitHub({ ...config, token: await githubToken() });
+	const { token } = await foundToken(config.site);
+	const repo = new GitHub({ ...config, token });
 	return { repo, poll: config.poll, slugs: slugSource(config.forcedSlugs), warn: printErr, getFault: config.getFault };
 }
 

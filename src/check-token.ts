@@ -38,7 +38,7 @@ async function step<T>(label: string, permission: string, run: () => Promise<T>)
 
 const config = await step('Site configured', "a Site ('artdrop setup')", async () => loadConfig());
 const { token } = await step('GitHub token found', 'a token (see docs/setup.md)', async () => {
-	const found = await foundToken();
+	const found = await foundToken(config.site);
 	say(`     from ${found.source}`);
 	return found;
 });

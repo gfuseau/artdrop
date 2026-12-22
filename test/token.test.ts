@@ -1,71 +1,149 @@
-// Where the Publisher finds its GitHub token: ARTDROP_GITHUB_TOKEN, else
-// ~/.config/artdrop/token (user-only, trimmed), else `gh auth token`. The fake
-// GitHub answers 401 to any other token, so a publish succeeds only with the
-// right one.
+// Where the Publisher finds its GitHub token: ARTDROP_GITHUB_TOKEN, else the
+// target Site's stored token, else the shared stored token, else `gh auth
+// token`. A stored token is in the OS keyring, or in a user-only file where
+// there is none. The fake GitHub answers 401 to a token it doesn't know, so a
+// publish succeeds only with the right one.
 
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ENV, TOKEN_FILE } from '../src/config.ts';
-import { linkFor, publishedSlug, type World, world } from './helpers.ts';
+import { ENV, saveSites } from '../src/config.ts';
+import type { FakeRepo } from './fake-github.ts';
+import { linkFor, publishedSlug, siteOf, withKeyring, type World, world, writeTokenFile } from './helpers.ts';
 
-function writeTokenFile(w: World, content: string, mode = 0o600): string {
-	const file = join(w.home, TOKEN_FILE);
-	mkdirSync(join(file, '..'), { recursive: true });
-	writeFileSync(file, content);
-	chmodSync(file, mode);
-	return file;
-}
+// No token variable: only stored tokens and `gh` are left.
+const NO_ENV_TOKEN = { [ENV.token]: '' };
 
-// fakeGh: a `gh` on PATH that prints this token for `gh auth token`.
-function fakeGh(w: World, token: string): string {
+// fakeGh: a PATH with a `gh` that prints this token for `gh auth token`.
+function fakeGh(w: World, token: string): Record<string, string> {
 	const bin = join(w.dir, 'gh-bin');
 	mkdirSync(bin);
 	writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo '${token}'\n`, { mode: 0o755 });
-	return bin;
+	return { PATH: bin };
 }
 
-test('token: read from ~/.config/artdrop/token, surrounding whitespace trimmed, when the env var is unset', async (t) => {
+// The places a token can be, first looked in first. Each test puts the right
+// token in one place and wrong ones in every later place.
+const PLACES: [name: string, put: (w: World, token: string) => Record<string, string>][] = [
+	['the ARTDROP_GITHUB_TOKEN variable', (_w, token) => ({ ARTDROP_GITHUB_TOKEN: token })],
+	["the Site's keyring entry", (w, token) => ({ keyringSite: token })],
+	["the Site's token file", (w, token) => (writeTokenFile(w, 'site-main', token), {})],
+	['the shared keyring entry', (_w, token) => ({ keyringShared: token })],
+	['the shared token file', (w, token) => (writeTokenFile(w, 'shared', token), {})],
+	['gh auth token', (w, token) => fakeGh(w, token)],
+];
+
+for (const [i, [place]] of PLACES.entries()) {
+	const later = PLACES.length - i - 1;
+	test(`token: ${place} is used${later ? ', before every later place' : ' when there is no other token'}`, async (t) => {
+		const w = await world(t);
+		let env: Record<string, string> = { ...NO_ENV_TOKEN };
+		for (const [j, [, put]] of PLACES.entries()) if (j >= i) env = { ...env, ...put(w, j === i ? w.fake.token : `wrong-${j}`) };
+		const { keyringSite, keyringShared, ...rest } = env;
+		const keyring = { ...(keyringSite && { 'site:main': keyringSite }), ...(keyringShared && { shared: keyringShared }) };
+		const r = await w.run(['publish', w.makeHtml()], { env: { ...rest, ...withKeyring(w, keyring) } });
+		assert.equal(r.code, 0, r.stderr);
+		assert.equal(r.lastLine, linkFor(publishedSlug(w.fake)!));
+	});
+}
+
+test('token: without an OS keyring, the token files are used, surrounding whitespace trimmed', async (t) => {
 	const w = await world(t);
-	writeTokenFile(w, `\n  ${w.fake.token}  \n`);
-	const r = await w.run(['publish', w.makeHtml()], { env: { [ENV.token]: '' } });
+	writeTokenFile(w, 'site-main', `\n  ${w.fake.token}  \n`);
+	writeTokenFile(w, 'shared', 'wrong-token');
+	const env = { ...NO_ENV_TOKEN, ARTDROP_TEST_KEYRING: 'unavailable' };
+	const r = await w.run(['publish', w.makeHtml()], { env });
 	assert.equal(r.code, 0, r.stderr);
-	assert.equal(r.lastLine, linkFor(publishedSlug(w.fake)!));
 });
 
-test('token: the env var wins over the token file and gh', async (t) => {
-	const w = await world(t);
-	writeTokenFile(w, 'wrong-token');
-	const r = await w.run(['publish', w.makeHtml()], { env: { PATH: fakeGh(w, 'wrong-too') } });
-	assert.equal(r.code, 0, r.stderr);
-});
+for (const name of ['site-main', 'shared'] as const) {
+	for (const mode of [0o640, 0o604]) {
+		test(`token: a ${name} token file of mode ${mode.toString(8)} is refused with a chmod 600 message, and nothing is asked of GitHub`, { skip: process.platform === 'win32' }, async (t) => {
+			const w = await world(t);
+			const file = writeTokenFile(w, name, w.fake.token, mode);
+			const r = await w.run(['publish', w.makeHtml()], { env: { ...NO_ENV_TOKEN, ...fakeGh(w, w.fake.token) } });
+			assert.equal(r.code, 1);
+			assert.equal(r.stdout, '');
+			assert.equal(r.stderr, `artdrop: ${file} can be read by other users: run chmod 600 ${file}\n`);
+			assert.deepEqual(w.fake.requests, []);
+			assert.equal(statSync(file).mode & 0o777, mode);
+		});
+	}
+}
 
-test('token: a token file other users can read is refused, naming it, and nothing is asked of GitHub', async (t) => {
-	const w = await world(t);
-	const file = writeTokenFile(w, w.fake.token, 0o644);
-	const r = await w.run(['publish', w.makeHtml()], { env: { [ENV.token]: '' } });
-	assert.equal(r.code, 1);
-	assert.ok(r.stderr.includes(file), r.stderr);
-	assert.match(r.stderr, /chmod 600/);
-	assert.deepEqual(w.fake.requests, []);
-});
+// addOtherSite: a second Site, 'other', in a private repo with a token of its own.
+function addOtherSite(w: World): FakeRepo {
+	const repo = w.fake.addRepo({ owner: 'your-org', repo: 'other-site', private: true, token: 'other-token-for-tests' });
+	saveSites({ default: 'main', sites: { main: siteOf(w.fake), other: siteOf(repo) } }, w.env);
+	return repo;
+}
 
-test('token: falls back to gh auth token when there is neither env var nor file', async (t) => {
+for (const where of ['keyring', 'files'] as const) {
+	test(`token: each Site is reached with its own stored token (${where})`, async (t) => {
+		const w = await world(t);
+		const other = addOtherSite(w);
+		const env = { ...NO_ENV_TOKEN };
+		if (where === 'keyring') Object.assign(env, withKeyring(w, { 'site:main': w.fake.token, 'site:other': other.token }));
+		else {
+			writeTokenFile(w, 'site-main', w.fake.token);
+			writeTokenFile(w, 'site-other', other.token);
+		}
+		for (const site of ['main', 'other']) {
+			const r = await w.run(['publish', w.makeHtml(), 'poster', '--site', site], { env });
+			assert.equal(r.code, 0, r.stderr);
+		}
+		assert.equal(publishedSlug(w.fake), 'poster');
+		assert.equal(publishedSlug(other), 'poster');
+	});
+
+	test(`token: one Site's stored token is never used for another (${where})`, async (t) => {
+		const w = await world(t);
+		addOtherSite(w);
+		const env = { ...NO_ENV_TOKEN };
+		if (where === 'keyring') Object.assign(env, withKeyring(w, { 'site:main': w.fake.token }));
+		else writeTokenFile(w, 'site-main', w.fake.token);
+		const r = await w.run(['list', '--site', 'other'], { env });
+		assert.equal(r.code, 1);
+		assert.match(r.stderr, /no GitHub token for the Site 'other'/);
+		assert.deepEqual(w.fake.requests, []);
+	});
+}
+
+test("token: a Site called 'shared' keeps its own token apart from the shared one", async (t) => {
 	const w = await world(t);
-	const r = await w.run(['publish', w.makeHtml()], { env: { [ENV.token]: '', PATH: fakeGh(w, w.fake.token) } });
-	assert.equal(r.code, 0, r.stderr);
-	assert.equal(r.lastLine, linkFor(publishedSlug(w.fake)!));
+	saveSites({ default: 'shared', sites: { shared: siteOf(w.fake), main: siteOf(w.fake) } }, w.env);
+	writeTokenFile(w, 'site-shared', w.fake.token);
+	assert.equal((await w.run(['list'], { env: NO_ENV_TOKEN })).code, 0);
+	assert.equal((await w.run(['list', '--site', 'main'], { env: NO_ENV_TOKEN })).code, 1);
 });
 
 test('token: with no token anywhere, publish fails saying where to put one, and commits nothing', async (t) => {
 	const w = await world(t);
 	const before = w.fake.head();
-	const r = await w.run(['publish', w.makeHtml()], { env: { [ENV.token]: '' } });
+	const r = await w.run(['publish', w.makeHtml()], { env: NO_ENV_TOKEN });
 	assert.equal(r.code, 1);
 	assert.equal(r.stdout, '');
 	// Written out, not read from the config, so a changed name fails here.
-	assert.equal(r.stderr, 'artdrop: no GitHub token: set ARTDROP_GITHUB_TOKEN, put one in ~/.config/artdrop/token (mode 600), or log in with gh\n');
+	assert.equal(r.stderr, "artdrop: no GitHub token for the Site 'main': set ARTDROP_GITHUB_TOKEN, store one with 'artdrop setup', or log in with gh\n");
 	assert.equal(w.fake.head(), before);
+	assert.deepEqual(w.fake.requests, []);
+});
+
+test('token: one that no request could carry is refused by naming its place, never its value', async (t) => {
+	const w = await world(t);
+	const file = writeTokenFile(w, 'shared', 'secret-one\nsecret-two\n');
+	const r = await w.run(['list'], { env: NO_ENV_TOKEN });
+	assert.equal(r.code, 1);
+	assert.ok(r.stderr.includes(file), r.stderr);
+	assert.doesNotMatch(r.stdout + r.stderr, /secret-/);
+	assert.deepEqual(w.fake.requests, []);
+});
+
+test('config: a malformed ARTDROP_TEST_KEYRING is named, exits 2 and asks GitHub nothing', async (t) => {
+	const w = await world(t);
+	const r = await w.run(['list'], { env: { ...NO_ENV_TOKEN, ARTDROP_TEST_KEYRING: 'maybe' } });
+	assert.equal(r.code, 2);
+	assert.equal(r.stderr, "artdrop: ARTDROP_TEST_KEYRING must be unavailable or file:<path>, not 'maybe'\n");
 	assert.deepEqual(w.fake.requests, []);
 });

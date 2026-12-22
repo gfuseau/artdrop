@@ -5,7 +5,6 @@
 // config file, which the GitHub adapter reads from the target branch.
 
 import { execFile } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import Conf from 'conf';
@@ -13,6 +12,7 @@ import type { PollBudget } from './core/deploy.ts';
 import type { GetFault } from './core/output.ts';
 import { Failure } from './core/failures.ts';
 import { isNamedFormat } from './core/names.ts';
+import { type CredentialStore, credentialStore } from './credentials.ts';
 import { GITHUB_API_URL } from './github.ts';
 
 // Environment variables the Publisher reads. Only `token` and `site` are for
@@ -30,11 +30,6 @@ export const ENV = {
 	// Stands in for the OS keyring: `unavailable`, or `file:<path>`.
 	testKeyring: 'ARTDROP_TEST_KEYRING',
 } as const;
-
-// Where the token comes from, in this order (decided in #30): the env var
-// ARTDROP_GITHUB_TOKEN, else this user-only file (mode 600, surrounding
-// whitespace trimmed), else `gh auth token`.
-export const TOKEN_FILE = '.config/artdrop/token'; // under the home directory
 
 type Env = Record<string, string | undefined>;
 
@@ -181,28 +176,40 @@ function number(env: Env, name: string, fallback: number): number {
 	return n;
 }
 
-// foundToken: the first token found, in the order above, and where it came from.
-export async function foundToken(env: Env = process.env): Promise<{ token: string; source: string }> {
+// --- Tokens ----------------------------------------------------------------------
+
+// credentials: the tokens stored on this machine.
+export function credentials(env: Env = process.env): CredentialStore {
+	return credentialStore({ folder: join(configFolder(env), 'credentials'), testKeyring: testKeyring(env[ENV.testKeyring]) });
+}
+
+function testKeyring(v?: string): 'unavailable' | { file: string } | undefined {
+	if (!v) return undefined;
+	if (v === 'unavailable') return v;
+	const file = v.match(/^file:(.+)$/)?.[1];
+	if (!file) throw new Failure('config', `${ENV.testKeyring} must be unavailable or file:<path>, not '${v}'`);
+	return { file };
+}
+
+// foundToken: the token for a Site, and where it came from. The first found, in
+// this order: the environment variable, the Site's stored token, the shared
+// stored token, `gh auth token`.
+export async function foundToken(site: string, env: Env = process.env): Promise<{ token: string; source: string }> {
+	const found = await anyToken(site, env);
+	if (!found) throw new Failure('auth', `no GitHub token for the Site '${site}': set ${ENV.token}, store one with 'artdrop setup', or log in with gh`);
+	// Anything else can't go in a request header, and the error would quote it.
+	if (!/^[\x21-\x7e]+$/.test(found.token)) throw new Failure('auth', `${found.source} holds something that is not a token`);
+	return found;
+}
+
+async function anyToken(site: string, env: Env): Promise<{ token: string; source: string } | undefined> {
 	const fromEnv = env[ENV.token]?.trim();
 	if (fromEnv) return { token: fromEnv, source: `the ${ENV.token} environment variable` };
-	const file = join(env.HOME || homedir(), TOKEN_FILE);
-	let text: string | undefined;
-	try {
-		const st = await stat(file);
-		if (st.mode & 0o077) throw new Failure('auth', `${file} is readable by other users: run chmod 600 ${file}`);
-		text = await readFile(file, 'utf8');
-	} catch (e) {
-		if (e instanceof Failure) throw e;
-		if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Failure('auth', `can't read ${file}: ${(e as Error).message}`);
-	}
-	if (text?.trim()) return { token: text.trim(), source: `the file ${file}` };
+	const store = credentials(env);
+	const stored = (await store.read({ site })) ?? (await store.read('shared'));
+	if (stored) return stored;
 	const fromGh = await new Promise<string>((resolve) =>
 		execFile('gh', ['auth', 'token'], { env: env as NodeJS.ProcessEnv }, (err, stdout) => resolve(err ? '' : stdout.trim())),
 	);
-	if (fromGh) return { token: fromGh, source: '`gh auth token`' };
-	throw new Failure('auth', `no GitHub token: set ${ENV.token}, put one in ~/${TOKEN_FILE} (mode 600), or log in with gh`);
-}
-
-export async function githubToken(env: Env = process.env): Promise<string> {
-	return (await foundToken(env)).token;
+	return fromGh ? { token: fromGh, source: '`gh auth token`' } : undefined;
 }

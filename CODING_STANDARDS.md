@@ -17,7 +17,7 @@ The core (`src/core/`) will also serve an MCP server, so what it says must make 
 
 - Messages and failures carry facts: the Link, the run, the reason. The CLI renders the advice that names a command (`list`, `gh run rerun`).
 - A failure kind names what happened. A new kind of problem (config, filesystem) gets its own kind instead of borrowing one with a different meaning.
-- Test-only hooks stay minimal and explicit: polling budgets, forced slugs, `TMPDIR`, and get's forced filesystem failure.
+- Test-only hooks stay minimal and explicit: polling budgets, forced slugs, `TMPDIR`, the stand-in for the OS keyring, and get's forced filesystem failure.
 
 ## Tests read as behaviour
 
