@@ -51,6 +51,23 @@ export function reportLines(r: SiteReport): string[] {
 	return lines;
 }
 
+// reportJson: the report as a program reads it (README.md lists the fields).
+export function reportJson(r: SiteReport): object {
+	return {
+		site: r.site,
+		default: r.isDefault,
+		target: { owner: r.owner, repo: r.repo, branch: r.branch },
+		visibility: r.visibility ?? null,
+		token: 'source' in r.token ? { source: r.token.source } : { source: null, error: r.token.failure.message },
+		checks: r.checks.map((check) => ({
+			name: check.name,
+			outcome: check.outcome,
+			...(check.failure && { error: [check.failure.message, ...toFix(r, check)].join('\n') }),
+		})),
+		ok: r.ok,
+	};
+}
+
 // toFix: what to fix after a failed check, where GitHub's refusal says it.
 // GitHub answers 404 both for what doesn't exist and for what the token can't see.
 function toFix(r: SiteReport, { name, failure }: Check): string[] {

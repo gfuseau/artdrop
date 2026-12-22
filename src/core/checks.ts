@@ -17,7 +17,7 @@ export function publishChecks(files: readonly InputFile[], link: string): string
 	const index = files.find((f) => f.path === INDEX);
 	if (!index) return [];
 	const name = index.origin ?? INDEX;
-	const warn = (problem: string): string => `warning: ${name} ${problem}`;
+	const warn = (problem: string): string => `${name} ${problem}`;
 	const doc = parseHtml(index.content);
 	const warnings: string[] = [];
 

@@ -83,12 +83,11 @@ export async function remove(ctx: Context, slug: string): Promise<Published> {
 // conclude: what every change does once it landed: name its Link, warn about
 // its index.html (publish checks; a delete has none), then wait until its
 // deploy confirms it live. With no commit (nothing changed) there is nothing
-// to deploy: it says so. Returns the Link.
+// to deploy. Returns the Link.
 async function conclude(ctx: Context, site: SiteConfig, change: Change, commit: string | undefined): Promise<string> {
 	const link = linkFor(site, change.slug);
 	for (const w of publishChecks(change.files, link)) ctx.warn(w);
-	if (commit === undefined) ctx.warn(`nothing changed in '${change.slug}': no commit, nothing to deploy`);
-	else await waitForDeploy(ctx.repo, site, { verb: change.verb, link, commit }, ctx.poll);
+	if (commit !== undefined) await waitForDeploy(ctx.repo, site, { verb: change.verb, link, commit }, ctx.poll);
 	return link;
 }
 
