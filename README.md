@@ -128,8 +128,8 @@ Use a domain that is already on your Cloudflare account: `artdrop new-site pages
 1. Do steps 1 and 2, then the first three lines of step 3: `artdrop new-site`, `cd` and `git`.
 2. **You** create an empty private repository on [github.com/new](https://github.com/new), with no README.
 3. **You** add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets there, under **Settings → Secrets and variables → Actions**.
-4. **You** push, in your own terminal: `git remote add origin <its SSH URL>`, then `git push -u origin main`. This needs an [SSH key on GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh). The repository's **Actions** tab shows the deploy.
-5. **You** connect artdrop with [a limited token](#a-limited-github-token). Then run the rest of step 4, from `artdrop skill install`, and step 5.
+4. **You** push, from the new folder in your own terminal: `git remote add origin <its SSH URL>`, then `git push -u origin main`. This needs an [SSH key on GitHub](https://docs.github.com/en/authentication/connecting-to-github-with-ssh). The repository's **Actions** tab shows the deploy.
+5. **You** connect artdrop with [a limited token](#a-limited-github-token). Then run `artdrop skill install`, and step 5.
 
 ### A limited GitHub token
 
