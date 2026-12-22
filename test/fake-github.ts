@@ -87,6 +87,11 @@ function gitHash(kind: string, body: Buffer): string {
 		.digest('hex');
 }
 
+// gitBlobId: the id git gives a file's bytes, an independent oracle of the core's.
+export function gitBlobId(content: Buffer): string {
+	return gitHash('blob', content);
+}
+
 // --- Deploy runs ----------------------------------------------------------------
 
 export interface Run {
@@ -245,6 +250,8 @@ export interface LoggedRequest {
 	path: string;
 	query: URLSearchParams;
 	status: number;
+	// The id of the blob a blob upload made.
+	blob?: string;
 }
 
 class HttpError extends Error {
@@ -341,13 +348,18 @@ export class FakeRepo {
 	}
 
 	// commitFiles: one commit on main adding or replacing these files (null
-	// deletes a path and everything under it), then main moves to it.
-	commitFiles(message: string, files: Record<string, string | Buffer | null>, opts: { date?: string } = {}): string {
+	// deletes a path and everything under it), then main moves to it. `modes`
+	// makes some of them something else than a regular file: a symlink (120000,
+	// its content the target), a submodule (160000), an executable (100755).
+	commitFiles(message: string, files: Record<string, string | Buffer | null>, opts: { date?: string; modes?: Record<string, Mode> } = {}): string {
 		const head = this.refs.get(this.branch);
 		const flat = head ? this.flatten(this.commits.get(head)!.tree) : new Map();
 		for (const [path, content] of Object.entries(files)) {
 			if (content === null) this.removePath(flat, path);
-			else flat.set(path, { mode: '100644', type: 'blob', sha: this.putBlob(Buffer.from(content)) });
+			else {
+				const mode = opts.modes?.[path] ?? '100644';
+				flat.set(path, { mode, type: mode === '160000' ? 'commit' : 'blob', sha: this.putBlob(Buffer.from(content)) });
+			}
 		}
 		const sha = this.putCommit(this.buildTree(flat), head ? [head] : [], message, opts.date);
 		this.moveMain(sha);
@@ -375,6 +387,11 @@ export class FakeRepo {
 	readFile(path: string, ref = this.head()): Buffer | undefined {
 		const entry = this.flatten(this.commit(ref).tree).get(path);
 		return entry && this.blobs.get(entry.sha);
+	}
+
+	// modeOf: a file's git mode on main, or undefined.
+	modeOf(path: string): string | undefined {
+		return this.flatten(this.commit(this.head()).tree).get(path)?.mode;
 	}
 
 	// manifest: artifacts.json at a commit (default: main), or undefined.
@@ -444,7 +461,7 @@ export class FakeRepo {
 	}
 
 	private putBlob(content: Buffer): string {
-		const sha = gitHash('blob', content);
+		const sha = gitBlobId(content);
 		this.blobs.set(sha, content);
 		return sha;
 	}
@@ -664,6 +681,11 @@ export class FakeRepo {
 export class FakeGitHub extends FakeRepo {
 	url = '';
 	readonly requests: LoggedRequest[] = [];
+	// How long each blob upload is held before its answer, so uploads sent
+	// together are seen together; and the most ever held at once.
+	uploadDelayMs = 0;
+	peakUploads = 0;
+	private uploads = 0;
 	private readonly repos: FakeRepo[] = [this];
 	private server = createServer((req, res) => void this.handle(req, res));
 
@@ -704,9 +726,15 @@ export class FakeGitHub extends FakeRepo {
 
 	private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
 		const url = new URL(req.url ?? '/', this.url);
+		const upload = req.method === 'POST' && url.pathname.endsWith('/git/blobs');
+		if (upload) this.peakUploads = Math.max(this.peakUploads, ++this.uploads);
 		const chunks: Buffer[] = [];
 		for await (const chunk of req) chunks.push(chunk as Buffer);
 		const raw = Buffer.concat(chunks).toString('utf8');
+		if (upload) {
+			if (this.uploadDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.uploadDelayMs));
+			this.uploads--;
+		}
 		let status = 200;
 		let body: unknown;
 		let rawBody: Buffer | undefined;
@@ -730,7 +758,7 @@ export class FakeGitHub extends FakeRepo {
 			status = e instanceof HttpError ? e.status : 500;
 			body = { message: e instanceof Error ? e.message : String(e) };
 		}
-		this.requests.push({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, status });
+		this.requests.push({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, status, ...(upload && status === 201 ? { blob: (body as { sha: string }).sha } : {}) });
 		if (rawBody) {
 			res.writeHead(status, { 'content-type': 'application/vnd.github.raw' }).end(rawBody);
 		} else {

@@ -20,6 +20,13 @@ export interface InputFile {
 	origin?: string;
 }
 
+// One file of an Artifact as the repo holds it, without its bytes.
+export interface RemoteFile {
+	path: string; // inside the Artifact's folder, like InputFile's
+	id: string; // git's id of its content (blob.ts)
+	mode: string; // git's file mode: '100644' for a regular file
+}
+
 // One entry of a folder in the repo.
 export interface FolderEntry {
 	name: string;
@@ -50,16 +57,21 @@ export interface Repo {
 	readManifest(commit?: string): Promise<Manifest>;
 	// The entries (files and folders) of a folder in a tree; [] if absent.
 	listFolder(tree: string, folder: string): Promise<FolderEntry[]>;
-	// Every file under a folder of a tree, recursively, with its exact bytes.
+	// Every file under a folder of a tree, recursively, without downloading any;
+	// [] if absent.
+	listFiles(tree: string, folder: string): Promise<RemoteFile[]>;
+	// The same files with their exact bytes, each downloaded.
 	readFolder(tree: string, folder: string): Promise<InputFile[]>;
 	// Creates (without moving any branch) a commit on `base` whose tree is
 	// base's with `folder` holding exactly these files: files the folder had
 	// that are not among them are removed (none at all removes the folder).
 	// `rootFiles` are added or replaced too, their paths from the repo's root.
+	// `remote` is what listFiles says the folder holds at `base`, for a caller
+	// that already asked: files unchanged since are kept, not uploaded again.
 	// Returns its sha.
 	createCommit(
 		base: Head,
-		change: { folder: string; files: readonly InputFile[]; rootFiles?: readonly InputFile[] },
+		change: { folder: string; files: readonly InputFile[]; rootFiles?: readonly InputFile[]; remote?: readonly RemoteFile[] },
 		message: string,
 	): Promise<string>;
 	// Moves the target branch to `commit` without forcing: GitHub refuses unless

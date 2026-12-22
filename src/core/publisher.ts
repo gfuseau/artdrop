@@ -2,6 +2,7 @@
 // Repo. It knows nothing about the command line, so a future MCP server calls
 // it unchanged. Failures are thrown as typed Failures (failures.ts).
 
+import { isUnchanged } from './blob.ts';
 import { type Change, DONE, landChange, snapshot, type Snapshot, type Verb } from './change.ts';
 import { publishChecks } from './checks.ts';
 import { type PollBudget, waitForDeploy } from './deploy.ts';
@@ -9,7 +10,7 @@ import { Failure } from './failures.ts';
 import { checkSizes } from './input.ts';
 import { checkExisting, checkName, isTaken, newSlug, siteFiles, type SlugSource } from './names.ts';
 import { type GetFault, place, prepareTarget } from './output.ts';
-import type { InputFile, Repo } from './repo.ts';
+import type { InputFile, RemoteFile, Repo } from './repo.ts';
 import { linkFor, type SiteConfig } from './site.ts';
 
 export interface Context {
@@ -55,8 +56,8 @@ export async function update(ctx: Context, slug: string, files: readonly InputFi
 		checkExisting(slug, s.entries);
 		checkSizes(files, s.site);
 		unseen(s, 'update');
-		const now = await ctx.repo.readFolder(s.head.tree, `${s.site.artifactFolder}/${slug}`);
-		return { verb: 'update', slug, files, unchanged: sameFiles(now, files) };
+		const remote = await ctx.repo.listFiles(s.head.tree, `${s.site.artifactFolder}/${slug}`);
+		return { verb: 'update', slug, files, remote, unchanged: sameFiles(files, remote) };
 	});
 	return { slug, link: await conclude(ctx, site, change, commit), changed: commit !== undefined };
 }
@@ -104,14 +105,11 @@ function watching(slug: string): (s: Snapshot, verb: Verb) => void {
 	};
 }
 
-// sameFiles: both hold the same paths with the same bytes.
-function sameFiles(a: readonly InputFile[], b: readonly InputFile[]): boolean {
-	if (a.length !== b.length) return false;
-	const byPath = new Map(a.map((f) => [f.path, f.content]));
-	return b.every((f) => {
-		const have = byPath.get(f.path);
-		return have !== undefined && Buffer.compare(have, f.content) === 0;
-	});
+// sameFiles: the Artifact holds exactly these files, with the same bytes.
+function sameFiles(files: readonly InputFile[], remote: readonly RemoteFile[]): boolean {
+	if (files.length !== remote.length) return false;
+	const byPath = new Map(remote.map((r) => [r.path, r]));
+	return files.every((f) => isUnchanged(f, byPath.get(f.path)));
 }
 
 // get: copies an Artifact's files, as they are on the target branch now, into
