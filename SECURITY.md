@@ -10,7 +10,7 @@ One person maintains `artdrop` in spare time. Reports are handled on a best-effo
 
 ## Supported versions
 
-Only the latest release is supported. Before the first npm release, only the latest `main` branch is supported.
+Only the latest release is supported.
 
 ## Scope
 
