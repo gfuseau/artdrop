@@ -41,7 +41,7 @@ Tell your agent:
 Set me up with artdrop, following https://github.com/gfuseau/artdrop/blob/main/docs/setup.md
 ```
 
-Or follow the [setup guide](https://github.com/gfuseau/artdrop/blob/main/docs/setup.md) yourself. It takes about ten minutes and needs free GitHub and Cloudflare accounts, Node 22 or later, and `git` (`gh` recommended). Tested on Linux only for now.
+Or follow the [setup guide](https://github.com/gfuseau/artdrop/blob/main/docs/setup.md) yourself. It takes about ten minutes and needs free GitHub and Cloudflare accounts, Node 22 or later, and `git` (`gh` recommended). Tested on Linux only for now, and not on npm yet: the guide installs it from this repository.
 
 ## Commands
 

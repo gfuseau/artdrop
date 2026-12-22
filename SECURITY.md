@@ -25,11 +25,12 @@ Known behavior that is by design, not a vulnerability:
 - Unlisted Links (not Private), guessable Named Links, public Site repositories, and deleted files staying in git history. See [README.md](README.md#what-to-know).
 - Token file storage when no OS keyring is available. See [docs/setup.md](docs/setup.md#config-and-tokens-on-disk).
 - Secret-filename refusal checks file names only (`src/core/input.ts`), not file bytes.
+- Whoever can push to a Site's `main` can change what its deploy runs, and so reach its `CLOUDFLARE_API_TOKEN`. That includes anyone holding a GitHub token for that Site.
 - A published Artifact's own HTML and scripts run in visitors' browsers on your Site's domain.
 
 ## If a token leaked
 
-Revoke the token first:
+Revoke the token first. If it is a GitHub token, revoke the Site's Cloudflare token too, because it can be reached with it:
 
 - **GitHub, a limited token**: delete it in GitHub under **Settings → Developer settings → Personal access tokens**, then save a new one with `artdrop setup`.
 - **GitHub, `gh`'s sign-in**: revoke **GitHub CLI** in GitHub under **Settings → Applications → Authorized OAuth Apps**, then run `gh auth login`.

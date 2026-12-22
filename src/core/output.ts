@@ -6,7 +6,7 @@
 
 import { mkdir, readdir, stat, lstat, writeFile } from 'node:fs/promises';
 import { readdirSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Failure } from './failures.ts';
 import type { InputFile } from './repo.ts';
 
@@ -64,9 +64,21 @@ export function undoAll(): void {
 	for (const undo of [...undos]) undo();
 }
 
-// place: writes the files under `target` (checked by prepareTarget). Any
-// failure removes what it made and rethrows as a Failure.
+// pathInside: where a file goes under `target`, refused if its path leads out of
+// it. Git allows a name such as `..\x`, which on Windows is a path.
+function pathInside(target: string, path: string): string {
+	const full = resolve(target, path);
+	const rest = relative(target, full);
+	if (rest === '' || rest === '..' || rest.startsWith(`..${sep}`) || isAbsolute(rest)) {
+		throw new Failure('refused', `${path} leads out of ${target}: nothing was written`);
+	}
+	return full;
+}
+
+// place: writes the files under `target` (checked by prepareTarget), or none if
+// a path leads out of it. Any failure removes what it made and rethrows as a Failure.
 export async function place(target: string, files: readonly InputFile[], fault?: GetFault): Promise<void> {
+	const placed = files.map((f) => ({ path: pathInside(target, f.path), content: f.content }));
 	let created: string | undefined; // the first folder this call made
 	let wasEmptyExisting = false;
 	const undo = () => {
@@ -81,14 +93,13 @@ export async function place(target: string, files: readonly InputFile[], fault?:
 		created = await mkdir(target, { recursive: true });
 		wasEmptyExisting = created === undefined;
 		let written = 0;
-		for (const f of files) {
+		for (const { path, content } of placed) {
 			if (fault && written === fault.after) {
 				if (fault.mode === 'fail') throw new Error('forced filesystem failure');
 				await new Promise((r) => setTimeout(r, 60_000));
 			}
-			const path = join(target, f.path);
 			await mkdir(dirname(path), { recursive: true });
-			await writeFile(path, f.content);
+			await writeFile(path, content);
 			written++;
 		}
 	} catch (e) {
