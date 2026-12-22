@@ -1,8 +1,10 @@
-// Races, failures and unconfirmed deploys: the all-or-nothing and "done means
-// live" guarantees, driven through `artdrop publish` against the fake GitHub's
-// change and deploy modes.
+// Races, failures, unconfirmed deploys and the pace of uploads: the
+// all-or-nothing and "done means live" guarantees, driven through `artdrop
+// publish` against the fake GitHub's change and deploy modes.
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { ENV } from '../src/config.ts';
 import { MANIFEST_FILE, PROTECTED_MESSAGE, READ_ONLY_MESSAGE, SLOW_VIEWS, deployModes, type DeployModeName } from './fake-github.ts';
@@ -287,5 +289,22 @@ test('publish: in every deploy mode, only the deploy workflow named in the Site 
 			const id = Number(q.path.split('/').at(-1));
 			assert.ok(w.fake.runs.some((x) => x.id === id), `${mode}: ${q.path}`);
 		}
+	}
+});
+
+// --- Uploads ---------------------------------------------------------------
+
+test('publish and update: a folder of many files is uploaded 8 at a time, every file intact', async (t) => {
+	const w = await world(t);
+	w.fake.uploadDelayMs = 200;
+	const folder = w.makeFolder();
+	for (const args of [['publish', folder, 'many'], ['update', 'many', folder]]) {
+		const contents = Array.from({ length: 20 }, (_, i) => `${args[0]} ${i}\n`);
+		contents.forEach((content, i) => writeFileSync(join(folder, `file-${i}.txt`), content));
+		w.fake.peakUploads = 0;
+		const r = await w.run(args);
+		assert.equal(r.code, 0, r.stderr);
+		assert.equal(w.fake.peakUploads, 8, args[0]);
+		contents.forEach((content, i) => assert.equal(w.fake.readFile(`${SITE.artifactFolder}/many/file-${i}.txt`)?.toString(), content));
 	}
 });

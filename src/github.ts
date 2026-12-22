@@ -2,15 +2,20 @@
 // (fetch, no SDK). It implements the core's Repo port for one repo and branch.
 // Its base URL is configurable: the tests point it at the fake GitHub.
 
+import { isRegularFile, isUnchanged } from './core/blob.ts';
 import { Failure, GitHubFailure } from './core/failures.ts';
 import { type Manifest, MANIFEST_PATH, parseManifest } from './core/manifest.ts';
-import type { DeployRun, FolderEntry, Head, InputFile, Repo } from './core/repo.ts';
+import type { DeployRun, FolderEntry, Head, InputFile, RemoteFile, Repo } from './core/repo.ts';
 import { parseSiteConfig, SITE_CONFIG_PATH, type SiteConfig } from './core/site.ts';
 
 export const GITHUB_API_URL = 'https://api.github.com';
 
 // Following a cancelled deploy run looks at this many of the branch's newest runs.
 const RUNS_LISTED = 20;
+
+// Blobs are downloaded and uploaded this many at a time: GitHub limits how many
+// requests one user may have open.
+const BLOB_BATCH = 8;
 
 export interface GitHubOptions {
 	apiUrl: string;
@@ -23,7 +28,7 @@ export interface GitHubOptions {
 interface TreeEntry {
 	path: string;
 	type: string;
-	mode?: string;
+	mode: string;
 	sha: string;
 }
 interface RunJson {
@@ -75,12 +80,10 @@ export class GitHub implements Repo {
 		return (await this.tree(sha)).map((e) => ({ name: e.path, kind: e.type === 'tree' ? 'folder' : 'file', id: e.sha }));
 	}
 
-	// folderEntries: every file entry under a folder of a tree, recursively
-	// (none if the folder is absent).
-	private async folderEntries(tree: string, folder: string): Promise<TreeEntry[]> {
+	async listFiles(tree: string, folder: string): Promise<RemoteFile[]> {
 		const sha = await this.folderSha(tree, folder);
 		if (sha === undefined) return [];
-		return (await this.tree(sha, true)).filter((e) => e.type !== 'tree');
+		return (await this.tree(sha, true)).filter((e) => e.type !== 'tree').map((e) => ({ path: e.path, id: e.sha, mode: e.mode }));
 	}
 
 	// folderSha: the tree of `folder` (slash-separated) inside a tree, walked
@@ -96,38 +99,39 @@ export class GitHub implements Repo {
 	}
 
 	async readFolder(tree: string, folder: string): Promise<InputFile[]> {
-		const blobs = await this.folderEntries(tree, folder);
-		const odd = blobs.find((e) => e.type !== 'blob' || e.mode === '120000');
+		const remote = await this.listFiles(tree, folder);
+		const odd = remote.find((r) => !isRegularFile(r));
 		if (odd) throw new Failure('refused', `${folder}/${odd.path} is not a regular file (a symlink or submodule): it can't be copied`);
-		const files: InputFile[] = [];
-		for (let i = 0; i < blobs.length; i += 8) {
-			const batch = blobs.slice(i, i + 8);
-			const got = await Promise.all(batch.map((e) => this.json<{ content: string }>('GET', `git/blobs/${e.sha}`)));
-			batch.forEach((e, j) => files.push({ path: e.path, content: Buffer.from(got[j]!.content, 'base64') }));
-		}
-		return files;
+		return inBatches(remote, async (r) => {
+			const blob = await this.json<{ content: string }>('GET', `git/blobs/${r.id}`);
+			return { path: r.path, content: Buffer.from(blob.content, 'base64') };
+		});
 	}
 
 	async createCommit(
 		base: Head,
-		{ folder, files, rootFiles = [] }: { folder: string; files: readonly InputFile[]; rootFiles?: readonly InputFile[] },
+		change: { folder: string; files: readonly InputFile[]; rootFiles?: readonly InputFile[]; remote?: readonly RemoteFile[] },
 		message: string,
 	): Promise<string> {
-		const placed = [...files.map((f) => ({ path: `${folder}/${f.path}`, content: f.content })), ...rootFiles];
-		const blobs = await Promise.all(
-			placed.map((f) =>
-				this.json<{ sha: string }>('POST', 'git/blobs', { content: Buffer.from(f.content).toString('base64'), encoding: 'base64' }),
-			),
+		const { folder, files, rootFiles = [] } = change;
+		const remote = change.remote ?? (await this.listFiles(base.tree, folder));
+		const byPath = new Map(remote.map((r) => [r.path, r]));
+		// base_tree carries every path not named here: an unchanged file stays as
+		// it is, its blob reused.
+		const changed = files.filter((f) => !isUnchanged(f, byPath.get(f.path)));
+		const uploads = [...changed.map((f) => ({ path: `${folder}/${f.path}`, content: f.content })), ...rootFiles];
+		const blobs = await inBatches(uploads, (f) =>
+			this.json<{ sha: string }>('POST', 'git/blobs', { content: Buffer.from(f.content).toString('base64'), encoding: 'base64' }),
 		);
 		// Files the folder has now and the new version lacks are deleted one by
 		// one (sha null): deleting each file is what GitHub documents.
 		const kept = new Set(files.map((f) => f.path));
-		const gone = (await this.folderEntries(base.tree, folder)).filter((e) => !kept.has(e.path));
+		const gone = remote.filter((r) => !kept.has(r.path));
 		const tree = await this.json<{ sha: string }>('POST', 'git/trees', {
 			base_tree: base.tree,
 			tree: [
-				...placed.map((f, i) => ({ path: f.path, mode: '100644', type: 'blob', sha: blobs[i]!.sha })),
-				...gone.map((e) => ({ path: `${folder}/${e.path}`, mode: e.mode ?? '100644', type: 'blob', sha: null })),
+				...uploads.map((f, i) => ({ path: f.path, mode: '100644', type: 'blob', sha: blobs[i]!.sha })),
+				...gone.map((r) => ({ path: `${folder}/${r.path}`, mode: r.mode, type: 'blob', sha: null })),
 			],
 		});
 		const commit = await this.json<{ sha: string }>('POST', 'git/commits', { message, tree: tree.sha, parents: [base.commit] });
@@ -232,6 +236,16 @@ export class GitHub implements Repo {
 		}
 		return res;
 	}
+}
+
+// inBatches: every item's answer, in order, asking BLOB_BATCH at a time. The
+// first failure stops it: no later batch starts.
+async function inBatches<T, R>(items: readonly T[], ask: (item: T) => Promise<R>): Promise<R[]> {
+	const answers: R[] = [];
+	for (let i = 0; i < items.length; i += BLOB_BATCH) {
+		answers.push(...(await Promise.all(items.slice(i, i + BLOB_BATCH).map(ask))));
+	}
+	return answers;
 }
 
 function toRun(r: RunJson): DeployRun {
