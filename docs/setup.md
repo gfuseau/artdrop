@@ -2,7 +2,19 @@
 
 What a machine needs before an agent can publish Artifacts with the Publisher (ADR 0001). The Publisher talks to GitHub's API with a token; it needs no clone of the Site repo.
 
-## 1. Create the token
+## 1. Install artdrop
+
+On Node 22 or later:
+
+```sh
+npm install -g artdrop     # or: pnpm add -g artdrop
+```
+
+`npx artdrop <command>` runs it without installing it, which is enough for the steps below but not for agents: the skill calls `artdrop` by name.
+
+To install a version that isn't on npm, from a checkout, see Install in `README.md`.
+
+## 2. Create the token
 
 On GitHub: Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
 
@@ -12,9 +24,7 @@ On GitHub: Settings → Developer settings → Personal access tokens → **Fine
 
 One token per machine keeps a lost machine's token revocable on its own.
 
-## 2. Set up the Site
-
-Do step 3 first: `artdrop` below means `node <checkout>/src/cli.ts`.
+## 3. Set up the Site
 
 ```sh
 artdrop setup
@@ -38,14 +48,6 @@ A command targets the Site given with `--site <name>`, else the one in `ARTDROP_
 The token is looked up in the order `foundToken` in `src/config.ts` gives. One stored for a Site beats the one shared by every Site, `ARTDROP_GITHUB_TOKEN` beats both, and `gh`'s own token is a fallback only: it is broader than this one.
 
 The Sites (`config.json`) and the stored tokens live in one folder: `artdrop/` under `XDG_CONFIG_HOME` when that is set, else the OS's usual place (`configFolder` in `src/config.ts`; `~/.config/artdrop` on Linux). Tokens go to the OS keyring. Without one (a headless server) they are files in `credentials/` in the same folder, readable by you only; one that other users can read is refused.
-
-## 3. Install Node, pnpm, and the Publisher's dependencies
-
-```sh
-cd <your checkout of artdrop>
-mise trust && mise install        # Node and pnpm, pinned in mise.toml
-pnpm install --frozen-lockfile    # pinned in pnpm-lock.yaml
-```
 
 ## 4. Check it works
 

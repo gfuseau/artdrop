@@ -162,8 +162,13 @@ export async function world(t: TestContext): Promise<World> {
 
 // runCli: the real CLI, with exactly this environment (nothing inherited).
 export function runCli(args: string[], cwd: string, env: Record<string, string>, stdin?: string | Buffer): Promise<CliResult> {
+	return runProcess(process.execPath, [CLI, ...args], cwd, env, stdin);
+}
+
+// runProcess: any program, as runCli runs the CLI.
+export function runProcess(program: string, args: string[], cwd: string, env: Record<string, string>, stdin?: string | Buffer): Promise<CliResult> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [CLI, ...args], { cwd, env, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+		const child = spawn(program, args, { cwd, env, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
 		let stdout = '';
 		let stderr = '';
 		// A CLI that exits before reading its stdin breaks the pipe: not a failure.

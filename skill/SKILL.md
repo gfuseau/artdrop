@@ -95,7 +95,7 @@ Exit codes stay the same. A command that fails leaves stdout empty and explains 
 
 ## Setting up
 
-Needed once per machine, when a command says `no Site configured` or `no GitHub token`. If `artdrop` itself is not found, ask the user to install it.
+Needed once per machine, when a command says `no Site configured` or `no GitHub token`. If `artdrop` itself is not found, ask the user to install it with `npm install -g artdrop` (Node 22 or later).
 
 The user needs a Site repository (artdrop doesn't create one) and a fine-grained GitHub token for it, with Contents: Read and write and Actions: Read-only. Ask them to run this in their own terminal; it asks for everything and hides the token:
 

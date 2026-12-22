@@ -1,0 +1,137 @@
+// The npm package as a user gets it: packed, installed under a temporary prefix
+// and run from inside node_modules, against the fake GitHub. `pnpm run smoke`
+// runs it, after `pnpm run build`; `pnpm test` doesn't, so it needs no build.
+// Everything runs on the Node that runs this file. npm fetches the package's
+// dependencies, so unlike the other tests this one needs the network.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test, type TestContext } from 'node:test';
+import { configFolder, ENV } from '../src/config.ts';
+import { linkFor, publishedSlug, runProcess, type World, world } from './helpers.ts';
+
+const ROOT = join(import.meta.dirname, '..');
+const SKILL_FILES = ['SKILL.md', 'authoring.md', 'media.md'];
+
+const scratch = mkdtempSync(join(tmpdir(), 'artdrop-smoke-'));
+const prefix = join(scratch, 'prefix');
+const installed = join(prefix, 'lib', 'node_modules', 'artdrop');
+const artdrop = join(prefix, 'bin', 'artdrop');
+// A PATH with this Node, for the binary's shebang, and no `gh`.
+const nodeOnly = join(scratch, 'node-only');
+
+before(() => {
+	console.log(`the package on Node ${process.version}`);
+	mkdirSync(nodeOnly);
+	symlinkSync(process.execPath, join(nodeOnly, 'node'));
+	execFileSync('pnpm', ['pack', '--pack-destination', scratch], { cwd: ROOT });
+	const [tarball, ...others] = readdirSync(scratch).filter((f) => f.endsWith('.tgz'));
+	assert.ok(tarball && others.length === 0);
+	execFileSync('npm', ['install', '--global', '--prefix', prefix, '--no-audit', '--no-fund', join(scratch, tarball)], { cwd: scratch });
+});
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+// installedWorld: a world whose `run` is the installed binary, started by its
+// name's file as a shell would.
+async function installedWorld(t: TestContext): Promise<World> {
+	const w = await world(t);
+	const env = { ...w.env, PATH: nodeOnly };
+	return { ...w, env, run: (args, opts = {}) => runProcess(artdrop, args, opts.cwd ?? w.cwd, { ...env, ...opts.env }, opts.stdin) };
+}
+
+// freshMachine: no Site, no token, and the real keyring code with no Secret
+// Service to reach, as on a headless server; never this machine's own keyring.
+function freshMachine(w: World): Record<string, string> {
+	return {
+		XDG_CONFIG_HOME: join(w.dir, 'fresh'),
+		[ENV.token]: '',
+		[ENV.testKeyring]: '',
+		DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(w.dir, 'no-bus')}`,
+	};
+}
+
+test('package: it holds the one compiled file and the skill, beside what npm always adds', () => {
+	const files = readdirSync(installed, { recursive: true, encoding: 'utf8' }).filter((f) => !f.startsWith('node_modules') && statSync(join(installed, f)).isFile());
+	assert.deepEqual(files.sort(), ['LICENSE', 'README.md', 'dist/cli.js', 'package.json', ...SKILL_FILES.map((f) => `skill/${f}`)].sort());
+});
+
+test('package: publish makes an Artifact live, list finds it and status passes every check', async (t) => {
+	const w = await installedWorld(t);
+	const published = await w.run(['publish', w.makeFolder()]);
+	assert.equal(published.code, 0, published.stderr);
+	const slug = publishedSlug(w.fake);
+	assert.ok(slug);
+	assert.equal(published.lastLine, linkFor(slug));
+
+	const list = await w.run(['list', 'folder']);
+	assert.equal(list.code, 0, list.stderr);
+	assert.match(list.stdout, new RegExp(`^${slug} · Folder page · \\d{4}-\\d\\d-\\d\\d\\n$`));
+
+	const status = await w.run(['status']);
+	assert.equal(status.code, 0, status.stdout + status.stderr);
+	assert.match(status.stdout, /ok    write a blob/);
+});
+
+test('package: skill install copies the skill the package holds', async (t) => {
+	const w = await installedWorld(t);
+	const r = await w.run(['skill', 'install']);
+	assert.equal(r.code, 0, r.stderr);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	assert.equal(r.lastLine, folder);
+	assert.deepEqual(readdirSync(folder).sort(), SKILL_FILES);
+	for (const f of SKILL_FILES) assert.equal(readFileSync(join(folder, f), 'utf8'), readFileSync(join(ROOT, 'skill', f), 'utf8'));
+});
+
+// ctrlCAt: runs the installed binary in a pseudo-terminal (that of `script`) and
+// presses Ctrl-C once `question` is on screen.
+function ctrlCAt(w: World, question: string, args: string[], env: Record<string, string>): Promise<{ code: number | null; screen: string }> {
+	return new Promise((resolve, reject) => {
+		// script's terminal has no width of its own, and would wrap every character.
+		const command = `stty cols 100 rows 40; ${[artdrop, ...args].join(' ')}`;
+		const child = spawn('/usr/bin/script', ['--quiet', '--return', '--command', command, '/dev/null'], { cwd: w.cwd, env: { ...w.env, ...env, PATH: `${nodeOnly}:/usr/bin:/bin`, SHELL: '/bin/sh', TERM: 'xterm' }, timeout: 20_000 });
+		let screen = '';
+		let pressed = false;
+		child.stdout.setEncoding('utf8').on('data', (d) => {
+			screen += d;
+			if (pressed || !screen.includes(question)) return;
+			pressed = true;
+			child.stdin.write('\x03');
+		});
+		child.on('error', reject);
+		child.on('close', (code) => resolve({ code, screen }));
+	});
+}
+
+// Elsewhere than on Linux, the two tests below would reach this machine's own
+// keyring, or need another `script`.
+const linuxOnly = { skip: process.platform !== 'linux' && 'Linux only' };
+
+test('package: the OS keyring library loads, and without a keyring setup keeps the token in a file only the user can read, which publish then uses', linuxOnly, async (t) => {
+	const w = await installedWorld(t);
+	const env = freshMachine(w);
+	// setup falls back to a file as well when the library is missing, so load it by itself.
+	const load = await runProcess(process.execPath, ['--input-type=module', '--eval', "console.log(typeof (await import('@napi-rs/keyring')).AsyncEntry)"], installed, w.env);
+	assert.equal(load.stdout, 'function\n', load.stderr);
+
+	const setup = await w.run(['setup', '--site', 'blog', '--repo', 'your-name/your-site', '--token-stdin'], { env, stdin: `${w.fake.token}\n` });
+	assert.equal(setup.code, 0, setup.stdout + setup.stderr);
+	const file = join(configFolder({ ...w.env, ...env }), 'credentials', 'site-blog.token');
+	assert.ok(setup.stdout.includes(`token from the file ${file}`), setup.stdout);
+	assert.equal(statSync(file).mode & 0o777, 0o600);
+
+	const published = await w.run(['publish', w.makeHtml()], { env });
+	assert.equal(published.code, 0, published.stderr);
+	assert.equal(published.lastLine, linkFor(publishedSlug(w.fake)!));
+});
+
+test('package: setup in a terminal asks its questions, and Ctrl-C leaves with nothing saved', linuxOnly, async (t) => {
+	const w = await installedWorld(t);
+	const r = await ctrlCAt(w, "The Site's name", ['setup'], freshMachine(w));
+	assert.match(r.screen, /artdrop: setup cancelled: nothing saved/);
+	assert.equal(r.code, 1);
+	assert.ok(!existsSync(join(w.dir, 'fresh', 'artdrop', 'config.json')));
+	assert.deepEqual(w.fake.requests, []);
+});

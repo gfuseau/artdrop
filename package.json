@@ -1,21 +1,30 @@
 {
 	"name": "artdrop",
-	"private": true,
-	"version": "0.0.0",
+	"version": "0.1.0",
+	"description": "Publishes web pages to your own Site, a GitHub repository, and returns a Link",
+	"license": "MIT",
 	"type": "module",
 	"bin": {
-		"artdrop": "src/cli.ts"
+		"artdrop": "dist/cli.js"
 	},
+	"files": [
+		"dist",
+		"skill"
+	],
 	"engines": {
-		"node": ">=26"
+		"node": ">=22"
 	},
 	"scripts": {
 		"test": "node --test \"test/**/*.test.ts\"",
 		"typecheck": "tsc",
-		"lint": "node scripts/check-boundaries.ts"
+		"lint": "node scripts/check-boundaries.ts",
+		"build": "tsdown",
+		"smoke": "node --test test/package.smoke.ts",
+		"prepublishOnly": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm test"
 	},
 	"devDependencies": {
 		"@types/node": "26.6.11",
+		"tsdown": "0.23.11",
 		"typescript": "7.0.2"
 	},
 	"dependencies": {
