@@ -22,7 +22,7 @@ export function requireIndex(files: readonly InputFile[], from: string): void {
 // key), in any case.
 const SENSITIVE_NAMES = [
 	/^\.env(\.|$)/i, // .env, .env.*
-	/^\.(npmrc|pypirc|netrc|git-credentials|htpasswd)$/i,
+	/^\.(envrc|npmrc|pypirc|netrc|pgpass|git-credentials|htpasswd)$/i,
 	/^credentials/i,
 	/^secrets?\.(json|ya?ml|toml|ini|env)$/i,
 	/^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/i,

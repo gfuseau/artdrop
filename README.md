@@ -47,7 +47,7 @@ npm install -g artdrop     # or: pnpm add -g artdrop
 
 ### 1. Set up a Site repository
 
-A ready-made Site template repository is coming, but is not available yet. For now, create a GitHub repository (private if you want Links to stay Unlisted) with an initial commit on its deploy branch (usually `main`) meeting this contract:
+A ready-made Site template repository is coming, but is not available yet. For now, create a GitHub repository (private, or anyone can find your Links on GitHub) with an initial commit on its deploy branch (usually `main`) meeting this contract:
 
 - **`site.config.json`** at the repo root:
   ```json
@@ -109,7 +109,7 @@ artdrop publish ./my-folder demo      # Named Link: https://pages.example.com/de
 - **Unlisted, not private.** Anyone with a Link can open it; there is no login. Random Links are 8-character unguessable slugs, while Named Links are guessable by design.
 - **Public Site repos expose Links.** Public repos work (with a warning from `status`), but anyone can browse every slug on GitHub. Keep your Site repo private for Unlisted Links.
 - **Git history keeps deleted files.** Every file in a published folder (including dotfiles) is committed, and `delete` does not erase past commits.
-- **Secret-like filenames are refused.** Files named like secrets (`.env`, `.env.*`, `.npmrc`, `credentials*`, SSH keys, `*.pem`, `*.key`, etc.) and symlinks inside folders are refused before commit. Missing `<title>`, `viewport`, or `og:` tags in `index.html` produce warnings; `{{ARTIFACT_LINK}}` in `index.html` is replaced with the final Link on publish.
+- **Secret-like filenames are refused.** Files named like secrets (`.env`, `.env.*`, `.npmrc`, `credentials*`, SSH keys, `*.pem`, `*.key`, etc.) and symlinks inside folders are refused before commit. Missing `<title>`, `viewport`, or `og:` tags in `index.html` produce warnings; `{{ARTIFACT_LINK}}` in `index.html` is replaced with the page's Link by `publish` and `update`.
 
 ## JSON output
 

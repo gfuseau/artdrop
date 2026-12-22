@@ -2,7 +2,7 @@
 // box. HOME is always a temporary folder.
 
 import assert from 'node:assert/strict';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runCli, world } from './helpers.ts';
@@ -67,6 +67,38 @@ for (const [what, make] of [
 		assert.equal(lstatSync(link).ino, before);
 	});
 }
+
+test('skill install: a ~/.claude/skills that is a file is left alone, with a warning, and the skill is installed', async (t) => {
+	const w = await world(t);
+	const file = join(w.home, '.claude', 'skills');
+	mkdirSync(join(w.home, '.claude'));
+	writeFileSync(file, 'mine\n');
+	const r = await w.run(['skill', 'install']);
+	assert.equal(r.code, 0, r.stderr);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	assert.equal(r.stdout, `${folder}\n`);
+	assert.deepEqual(filesOf(folder), bundled());
+	assert.match(r.stderr, /^artdrop: warning: can't link the skill in /);
+	assert.equal(readFileSync(file, 'utf8'), 'mine\n');
+});
+
+test('skill install: a ~/.claude that leads to a folder gets the link there, and one that is a file is ignored', async (t) => {
+	const w = await world(t);
+	const folder = join(w.home, '.agents', 'skills', 'artdrop');
+	const claude = join(w.home, '.claude');
+	writeFileSync(claude, 'mine\n');
+	const ignored = await w.run(['skill', 'install']);
+	assert.deepEqual([ignored.code, ignored.stdout, ignored.stderr], [0, `${folder}\n`, '']);
+	assert.equal(readFileSync(claude, 'utf8'), 'mine\n');
+
+	const elsewhere = join(w.dir, 'dotfiles');
+	mkdirSync(elsewhere);
+	rmSync(claude);
+	symlinkSync(elsewhere, claude);
+	const linked = await w.run(['skill', 'install']);
+	assert.equal(linked.code, 0, linked.stderr);
+	assert.equal(realpathSync(join(elsewhere, 'skills', 'artdrop')), realpathSync(folder));
+});
 
 test("skill install: --target is the skill's own folder, made with its missing parents, and HOME is left alone", async (t) => {
 	const w = await world(t);

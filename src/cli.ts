@@ -222,6 +222,10 @@ const COMMANDS: Record<string, Command> = {
 		args: '',
 		group: 'This machine',
 		about: 'install or update the skill your agents use',
+		details: [
+			'It copies the skill to ~/.agents/skills/artdrop. When ~/.claude exists, it',
+			'also links ~/.claude/skills/artdrop to that copy, for Claude Code.',
+		],
 		minArgs: 0,
 		maxArgs: 0,
 		options: {

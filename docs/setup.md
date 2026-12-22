@@ -12,7 +12,7 @@ npm install -g artdrop     # or: pnpm add -g artdrop
 
 `npx artdrop <command>` runs it without installing it, which is enough for the steps below but not for agents: the skill calls `artdrop` by name.
 
-To install a version that isn't on npm, from a checkout, see Install in `README.md`.
+To install a version that isn't on npm, from a checkout, see Installing from a checkout in `README.md`.
 
 ## 2. Create the token
 

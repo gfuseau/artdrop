@@ -18,7 +18,7 @@ function makeFolderWith(w: World, name: string, extra: string[]): string {
 }
 
 const SENSITIVE = [
-	'.env', '.env.local', '.env.production.local', '.npmrc', '.pypirc', '.netrc', '.git-credentials', '.htpasswd',
+	'.env', '.env.local', '.env.production.local', '.npmrc', '.pypirc', '.netrc', '.envrc', '.pgpass', '.git-credentials', '.htpasswd',
 	'credentials', 'credentials.json', 'credentials-old.txt',
 	'secrets.json', 'secret.yaml', 'secrets.yml', 'secrets.toml', 'secrets.env',
 	'id_rsa', 'id_ed25519', 'id_dsa', 'id_ecdsa', 'id_ed25519_sk',

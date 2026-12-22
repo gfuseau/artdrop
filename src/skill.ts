@@ -2,7 +2,7 @@
 // into a folder agents read skills from. It needs no Site and no token. The copy
 // doesn't follow the Publisher's updates, so `artdrop status` checks it (checkSkill).
 
-import { lstat, mkdir, readdir, readFile, realpath, symlink } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, stat, symlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Failure } from './core/failures.ts';
@@ -52,7 +52,7 @@ export async function linkForClaudeCode(dir: string): Promise<{ link?: string; p
 	const home = resolve(homedir(), '.claude');
 	const link = join(home, 'skills', NAME);
 	try {
-		if (!(await realpath(home).catch(ifMissing))) return {};
+		if (!(await stat(home).catch(ifMissing))?.isDirectory()) return {};
 		if (await lstat(link).catch(ifMissing)) {
 			if ((await realpath(link).catch(ifMissing)) === (await realpath(dir))) return { link };
 			return { problem: `Claude Code reads ${link}, which is not this copy: remove it and run 'artdrop skill install' again` };

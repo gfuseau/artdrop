@@ -80,7 +80,7 @@ test("checks: og:url that is not the Artifact's Link warns, naming both", async 
 	assert.ok(w[0]!.includes(`og:url ${other}`) && w[0]!.includes(LINK), w[0]);
 });
 
-for (const src of ['og.jpg', '/og.jpg', '//a.gfuseau.com/og.jpg']) {
+for (const src of ['og.jpg', '/og.jpg', '//a.example/og.jpg']) {
 	test(`checks: a relative og:image (${src}) warns`, async (t) => {
 		const w = await warnings(t, without('</head>', `<meta property="og:image" content="${src}"></head>`));
 		assert.equal(w.length, 1, w.join('\n'));
