@@ -92,6 +92,8 @@ Node runs TypeScript directly with no dev build step; only the npm package compi
 
 Docs: [VISION.md](https://github.com/gfuseau/artdrop/blob/main/VISION.md), [GLOSSARY.md](https://github.com/gfuseau/artdrop/blob/main/GLOSSARY.md), [CODING_STANDARDS.md](https://github.com/gfuseau/artdrop/blob/main/CODING_STANDARDS.md), [AGENTS.md](https://github.com/gfuseau/artdrop/blob/main/AGENTS.md).
 
+Contributing and security: [CONTRIBUTING.md](https://github.com/gfuseau/artdrop/blob/main/CONTRIBUTING.md), [SECURITY.md](https://github.com/gfuseau/artdrop/blob/main/SECURITY.md).
+
 ### Installing from a checkout
 
 ```sh
