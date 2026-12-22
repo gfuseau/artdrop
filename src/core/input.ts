@@ -22,10 +22,11 @@ export function requireIndex(files: readonly InputFile[], from: string): void {
 // key), in any case.
 const SENSITIVE_NAMES = [
 	/^\.env(\.|$)/i, // .env, .env.*
-	/^\.(npmrc|pypirc|netrc)$/i,
+	/^\.(npmrc|pypirc|netrc|git-credentials|htpasswd)$/i,
 	/^credentials/i,
-	/^id_(rsa|ed25519|dsa)$/i,
-	/\.(pem|key|p12|pfx)$/i,
+	/^secrets?\.(json|ya?ml|toml|ini|env)$/i,
+	/^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/i,
+	/\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx|ovpn)$/i,
 ];
 
 // refuseSensitiveName: refuses a path whose file is named like a secret: once

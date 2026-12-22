@@ -32,7 +32,7 @@ import { GitHub } from './github.ts';
 import { commandHelp, type Described, HELP_OPTION, mainHelp, type Option, usageOf } from './help.ts';
 import { readInput, readStdin } from './input-files.ts';
 import { setup, type SetupFlags } from './setup.ts';
-import { checkSkill, installSkill, skillJson, skillLine, skillNotice, type SkillReport } from './skill.ts';
+import { checkSkill, installSkill, linkForClaudeCode, skillJson, skillLine, skillNotice, type SkillReport } from './skill.ts';
 import { publicNotice, reportJson, reportLines, reportOn, type SiteReport } from './status.ts';
 import { UsageError } from './usage-error.ts';
 
@@ -232,7 +232,11 @@ const COMMANDS: Record<string, Command> = {
 			const target = flags.target as string | undefined;
 			// An unset shell variable, most likely: it would mean the current folder.
 			if (target === '') throw new UsageError('--target: a folder has a name');
-			return { lines: [await installSkill(target, flags.force === true)] };
+			const dir = await installSkill(target, flags.force === true);
+			if (target !== undefined) return { lines: [dir] };
+			const { link, problem } = await linkForClaudeCode(dir);
+			if (problem) printWarning(problem);
+			return { lines: [...(link ? [`linked for Claude Code: ${link}`] : []), dir] };
 		},
 	},
 };

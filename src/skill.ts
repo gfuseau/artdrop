@@ -2,7 +2,7 @@
 // into a folder agents read skills from. It needs no Site and no token. The copy
 // doesn't follow the Publisher's updates, so `artdrop status` checks it (checkSkill).
 
-import { lstat, mkdir, readdir, readFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, symlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Failure } from './core/failures.ts';
@@ -42,6 +42,27 @@ export async function installSkill(target?: string, force = false): Promise<stri
 		throw new Failure('filesystem', `can't install the skill in ${dir}: ${(e as Error).message}`);
 	}
 	return dir;
+}
+
+// linkForClaudeCode: Claude Code reads skills from ~/.claude/skills only, so the
+// skill in the default folder is linked there: one copy, updated once. Nothing
+// happens on a machine without ~/.claude. What is already there is never
+// replaced: `problem` says so, and the install stands.
+export async function linkForClaudeCode(dir: string): Promise<{ link?: string; problem?: string }> {
+	const home = resolve(homedir(), '.claude');
+	const link = join(home, 'skills', NAME);
+	try {
+		if (!(await realpath(home).catch(ifMissing))) return {};
+		if (await lstat(link).catch(ifMissing)) {
+			if ((await realpath(link).catch(ifMissing)) === (await realpath(dir))) return { link };
+			return { problem: `Claude Code reads ${link}, which is not this copy: remove it and run 'artdrop skill install' again` };
+		}
+		await mkdir(join(home, 'skills'), { recursive: true });
+		await symlink(dir, link, 'junction'); // the type matters on Windows only
+		return { link };
+	} catch (e) {
+		return { problem: `can't link the skill in ${link}, where Claude Code reads it: ${(e as Error).message}` };
+	}
 }
 
 // checkTarget: refuses a target the skill can't go to. A symlink is refused

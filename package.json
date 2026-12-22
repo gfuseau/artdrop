@@ -3,6 +3,13 @@
 	"version": "0.1.0",
 	"description": "Publishes web pages to your own Site, a GitHub repository, and returns a Link",
 	"license": "MIT",
+	"homepage": "https://github.com/gfuseau/artdrop#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/gfuseau/artdrop.git"
+	},
+	"bugs": "https://github.com/gfuseau/artdrop/issues",
+	"keywords": ["artifacts", "html", "publish", "cli", "agent-skill", "github", "cloudflare"],
 	"type": "module",
 	"bin": {
 		"artdrop": "dist/cli.js"

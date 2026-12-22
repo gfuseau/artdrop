@@ -4,7 +4,7 @@ What a machine needs before an agent can publish Artifacts with the Publisher (A
 
 ## 1. Install artdrop
 
-On Node 22 or later:
+On Node 22 or later. Tested on Linux only so far:
 
 ```sh
 npm install -g artdrop     # or: pnpm add -g artdrop
@@ -63,13 +63,14 @@ Its last line is about the agent skill (step 5): up to date, out of date or not 
 
 ## 5. Install the skill
 
-Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. This copies it to `~/.agents/skills/artdrop`:
+Agents publish through the skill in `skill/`, which says how each command behaves and what a failure means. This copies it to `~/.agents/skills/artdrop` and, when `~/.claude` exists, links `~/.claude/skills/artdrop` to that copy, since Claude Code reads its skills there:
 
 ```sh
 artdrop skill install
 ```
 
-- `--target <dir>`: the skill's own folder, for an agent that reads its skills elsewhere, such as `~/.claude/skills/artdrop`.
+- `--target <dir>`: the skill's own folder, for an agent that reads its skills elsewhere. Nothing is linked then.
+- What is already at `~/.claude/skills/artdrop` is left alone, with a warning. Run the command again if you install Claude Code later.
 - Run it again after updating `artdrop`, to update the skill too. `artdrop status` says when the copy in `~/.agents/skills/artdrop` is out of date; it doesn't know of one installed elsewhere with `--target`.
 - A folder that holds something else is refused. `--force` overwrites the files of the same name and keeps the others.
 - A symlink is always refused: remove it first.
