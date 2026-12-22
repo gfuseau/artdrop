@@ -101,7 +101,7 @@ test('publish: on a brand-new Site the first one creates the manifest, tab-inden
 	const expected = `{\n\t"version": 1,\n\t"artifacts": {\n\t\t"first": {\n\t\t\t"title": "First \\"page\\"",\n\t\t\t"updated": "${updated}"\n\t\t}\n\t}\n}\n`;
 	assert.equal(w.fake.readFile(MANIFEST_FILE)?.toString(), expected);
 	r = await w.run(['list']);
-	assert.equal(r.stdout, `first · First "page" · ${updated.slice(0, 10)}\n`);
+	assert.equal(r.stdout, `first · First "page" · ${updated.slice(0, 10)} · https://a.example/first/\n`);
 });
 
 test('publish: the manifest lists slugs in order, all-digit and built-in names included', async (t) => {
@@ -119,7 +119,7 @@ test('a Site with a nested Artifact folder: publish, list, update and delete all
 	assert.equal(r.code, 0, r.stderr);
 	assert.deepEqual(w.fake.changedPaths(w.fake.head()), [MANIFEST_FILE, 'web/public/pages/deep/index.html']);
 	r = await w.run(['list']);
-	assert.match(r.stdout, /^deep · Deep · \d{4}-\d\d-\d\d\n$/);
+	assert.match(r.stdout, /^deep · Deep · \d{4}-\d\d-\d\d · https:\/\/a\.example\/deep\/\n$/);
 	r = await w.run(['update', 'deep', w.makeHtml('new.html', 'Deeper')]);
 	assert.equal(r.code, 0, r.stderr);
 	assert.match((await w.run(['list'])).stdout, /^deep · Deeper · /);

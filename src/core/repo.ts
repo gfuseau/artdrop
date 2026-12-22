@@ -62,8 +62,8 @@ export interface Repo {
 	readonly branch: string;
 	// The target branch's head commit and its tree.
 	head(): Promise<Head>;
-	// The Site config file, as it is at that commit.
-	readSiteConfig(commit: string): Promise<SiteConfig>;
+	// The Site config file at that commit, or on the target branch as it is now.
+	readSiteConfig(commit?: string): Promise<SiteConfig>;
 	// The Site's manifest at that commit, or on the target branch as it is now.
 	// A Site without one yet has no Artifacts: an empty manifest.
 	readManifest(commit?: string): Promise<Manifest>;

@@ -13,11 +13,11 @@ artdrop publish - [name] <<'HTML'        # a page you generate, with no temporar
 artdrop update <slug> <file|dir>         # replaces the whole Artifact, same Link
 artdrop get <slug> <new dir>             # a copy of its files, to edit and `update`
 artdrop delete <slug>
-artdrop list <words>                     # finds slugs by slug or title
+artdrop list <words>                     # finds slugs and Links by slug or title
 artdrop status                           # the Sites; other commands take --site <name>, or use the default
 ```
 
-- `<slug>` is the Link's last path segment. For the Link of a listed slug, take the host from another Link of that Site, or from `linkBase` in the `site.config.json` of its repository.
+- `<slug>` is the Link's last path segment.
 - Name a Link only when the user wants a readable one, and tell them it can be guessed.
 
 ## Before publishing
@@ -31,7 +31,7 @@ artdrop status                           # the Sites; other commands take --site
 
 - `publish`, `update` and `delete` wait until the change is live: usually minutes, up to about 45. Run them in the background, or with a long timeout.
 - An `artdrop: warning:` is about the page, already published: on a page you wrote, fix it with an `update`; on the user's own, tell them.
-- **Not confirmed live**, or cut off: running it again could publish twice. Look with `list`, and give the user the Link as not confirmed, with the run's URL if there is one.
+- **Not confirmed live**, or cut off: running it again could publish twice. Look with `list`, and give the user the Link it prints as not confirmed, with the run's URL if there is one.
 
 ## Setting up
 

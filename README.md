@@ -46,7 +46,7 @@ With `--json`, every command but `setup` and `skill install` prints one JSON obj
 | `update` | `site`, `slug`, `link`, `changed` (false when the Artifact already was exactly this), `warnings` |
 | `get` | `site`, `slug`, `dir` (absolute) |
 | `delete` | `site`, `slug`, `link` |
-| `list` | `site`, `total` (every match), `rows` of `slug`, `title`, `updated` (ISO 8601); the rows are capped without `--all` |
+| `list` | `site`, `total` (every match), `rows` of `slug`, `title`, `updated` (ISO 8601), `link`; the rows are capped without `--all` |
 | `status` | `ok`, `sites`, `warnings`; each Site has `site`, `default`, `target` (`owner`, `repo`, `branch`), `visibility` (`private`, `public`, or null when unknown), `token` (`source`, or null and an `error`), `checks` of `name`, `outcome` (`ok`, `failed`, `skipped`) and the `error` of a failed one, and `ok` |
 
 `site` is the Site's configured name. Exit codes are the same as without `--json`. A command that fails prints nothing on stdout and says why on stderr; only a `status` whose checks failed still prints its object, with `ok` false.
