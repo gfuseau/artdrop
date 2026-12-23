@@ -1,0 +1,25 @@
+# Routine bumps: at most one pull request a month for npm packages, one for Actions.
+# Security updates are a repository setting, and don't wait for this schedule.
+# `site-kit/` is left out: a new `cf` needs the package check in AGENTS.md.
+version: 2
+updates:
+  - package-ecosystem: npm # pnpm too
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+
+  # Pinned by commit, which Dependabot's alerts don't cover.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
