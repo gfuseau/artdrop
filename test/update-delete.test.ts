@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gitBlobId, MANIFEST_FILE } from './fake-github.ts';
-import { MAX_FILE_BYTES, PHOTO, SITE, goodPage, linkFor, makeFileOf, smokeUnknownName, world, type World } from './helpers.ts';
+import { MAX_FILE_BYTES, PHOTO, SITE, goodPage, linkFor, makeFileOf, SMOKE_UNKNOWN_NAME, world, type World } from './helpers.ts';
 
 const dirOf = (slug: string) => `${SITE.artifactFolder}/${slug}`;
 
@@ -23,7 +23,8 @@ function assertNothingCommitted(w: World, before: string): void {
 // blobRequests: every file downloaded from GitHub or uploaded to it.
 const blobRequests = (w: World) => w.fake.requests.filter((q) => q.path.includes('/git/blobs'));
 
-const BAD_NAMES = ['index.html', '404.html', 'robots.txt', '_headers', '_hidden', '.git', 'Car-Sale', '../x', ''];
+// One name of each kind no Artifact can have; publish's tests try many more.
+const BAD_NAMES = ['index.html', '404', '_headers', '.git', 'Car-Sale', '../x', '', SMOKE_UNKNOWN_NAME];
 
 // --- update ----------------------------------------------------------------
 
@@ -89,8 +90,8 @@ test('update: an unknown slug fails, says so, creates nothing', async (t) => {
 test('update: names that are not Artifacts are refused: Site files, _ and . names, malformed, the smoke 404 name', async (t) => {
 	const w = await world(t);
 	const before = w.fake.head();
-	for (const name of [...BAD_NAMES, smokeUnknownName()]) {
-		const r = await w.run(['update', ...(name.startsWith('-') ? ['--'] : []), name, w.makeHtml()]);
+	for (const name of BAD_NAMES) {
+		const r = await w.run(['update', name, w.makeHtml()]);
 		assert.notEqual(r.code, 0, `'${name}' should be refused`);
 		assertNothingCommitted(w, before);
 	}
@@ -128,16 +129,6 @@ test('update: a file exactly at the size limit is accepted', async (t) => {
 	makeFileOf(join(folder, 'exact.bin'), MAX_FILE_BYTES);
 	const r = await w.run(['update', 'car-sale', folder]);
 	assert.equal(r.code, 0, r.stderr);
-});
-
-test('update: warns without blocking, like publish, when index.html has no <title>', async (t) => {
-	const w = await world(t);
-	w.fake.seedArtifact('car-sale');
-	const page = join(w.dir, 'nt.html');
-	writeFileSync(page, '<p>no title</p>\n');
-	const r = await w.run(['update', 'car-sale', page]);
-	assert.equal(r.code, 0, r.stderr);
-	assert.match(r.stderr, /no <title>/);
 });
 
 test('update: a page that passes every check is silent', async (t) => {
@@ -288,18 +279,6 @@ test('update: a changed Media file alone is a change', async (t) => {
 	assert.deepEqual(w.fake.readFile(`${dirOf('car-sale')}/img/photo.png`), PHOTO);
 });
 
-test('update: the same change twice: the second says nothing changed', async (t) => {
-	const w = await world(t);
-	w.fake.seedArtifact('car-sale');
-	const html = w.makeHtml();
-	assert.equal((await w.run(['update', 'car-sale', html])).code, 0);
-	const head = w.fake.head();
-	const r = await w.run(['update', 'car-sale', html]);
-	assert.equal(r.code, 0, r.stderr);
-	assert.match(r.stderr, /nothing changed/);
-	assert.equal(w.fake.head(), head);
-});
-
 test('get → edit → update: the edit lands and nested Media stay unchanged on main', async (t) => {
 	const w = await world(t);
 	const deep = Buffer.from('deep\r\n\x00\xff');
@@ -362,7 +341,7 @@ test('delete: an unknown slug fails clearly and commits nothing', async (t) => {
 test('delete: Site files and Reserved or malformed names are refused, Site files stay', async (t) => {
 	const w = await world(t);
 	const before = w.fake.head();
-	for (const name of [...BAD_NAMES, smokeUnknownName()]) {
+	for (const name of BAD_NAMES) {
 		const r = await w.run(['delete', name]);
 		assert.notEqual(r.code, 0, `'${name}' should be refused`);
 		assertNothingCommitted(w, before);

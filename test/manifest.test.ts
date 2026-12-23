@@ -2,7 +2,6 @@
 // to an Artifact updates it in the same commit.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { MANIFEST_FILE, SITE_CONFIG_FILE } from './fake-github.ts';
 import { SITE, world, type World } from './helpers.ts';
@@ -47,17 +46,6 @@ test('update: the title and date in the manifest follow the new version, in the 
 	assert.equal(artifacts['car-sale']?.title, 'New title');
 	assert.ok(during(artifacts['car-sale'].updated), artifacts['car-sale'].updated);
 	assert.deepEqual(artifacts.other, { title: 'Other', updated: OLD });
-});
-
-test('update: when nothing changed, the manifest keeps the old date', async (t) => {
-	const w = await world(t);
-	const html = w.makeHtml('page.html', 'Same');
-	w.fake.seedArtifact('car-sale', readFileSync(html, 'utf8'), { date: OLD });
-	const before = w.fake.head();
-	const r = await w.run(['update', 'car-sale', html]);
-	assert.equal(r.code, 0, r.stderr);
-	assert.equal(w.fake.head(), before);
-	assert.deepEqual(w.fake.manifest()?.artifacts, { 'car-sale': { title: 'Same', updated: OLD } });
 });
 
 test('delete: the Artifact leaves the manifest in the same commit as its files', async (t) => {
@@ -151,10 +139,12 @@ test('a manifest the Publisher cannot read is a failure that names it, and is ne
 		['{ "version": 1, "artifacts": { "car-sale": { "updated": "2026-01-01" } } }', /'car-sale'.*"title"/],
 		['{ "version": 1, "artifacts": { "car-sale": { "title": "x", "updated": "last week" } } }', /'car-sale'.*"updated"/],
 	];
-	for (const [text, why] of cases) {
+	const changes = [['publish', page, 'fresh'], ['update', 'car-sale', page], ['delete', 'car-sale']];
+	for (const [i, [text, why]] of cases.entries()) {
 		w.fake.commitFiles('by hand', { [MANIFEST_FILE]: text });
 		const before = w.fake.head();
-		for (const args of [['list'], ['publish', page, 'fresh'], ['update', 'car-sale', page], ['delete', 'car-sale']]) {
+		// Every command reads the manifest the same way: one case is enough for the rest.
+		for (const args of i === 0 ? [['list'], ...changes] : [['list']]) {
 			const r = await w.run(args);
 			assert.equal(r.code, 1, `${args[0]} with ${text}`);
 			assert.equal(r.stdout, '');

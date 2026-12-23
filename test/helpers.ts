@@ -16,6 +16,11 @@ export { SITE } from './fake-github.ts';
 // The Publisher's command line, run as its own process.
 export const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
 
+// Most of a command's start-up is Node stripping the types of src/ and compiling
+// it. This folder keeps the result between runs, so only the first pays for it;
+// Node keys it by each file's content, so an edited file is never run stale.
+const COMPILE_CACHE = join(import.meta.dirname, '..', 'node_modules', '.cache', 'node-compile');
+
 // Slug format, written out independently of the Publisher (spec: 8 chars of
 // a-z0-9 minus 0 o 1 l i).
 export const SLUG_REGEX = /^[2-9a-hj-km-np-z]{8}$/;
@@ -61,9 +66,7 @@ export function makeFileOf(path: string, bytes: number): string {
 
 // A path with `--` (such as a Site's smoke check 404 probe `smoke--404`):
 // no Named Artifact may ever take it.
-export function smokeUnknownName(): string {
-	return 'smoke--404';
-}
+export const SMOKE_UNKNOWN_NAME = 'smoke--404';
 
 export interface CliResult {
 	code: number | null;
@@ -159,6 +162,7 @@ export async function world(t: Pick<TestContext, 'after'>): Promise<World> {
 		[ENV.pollSecs]: '0',
 		[ENV.runFindPolls]: '3',
 		[ENV.runWaitPolls]: '10',
+		NODE_COMPILE_CACHE: COMPILE_CACHE,
 	};
 	saveSites({ default: 'main', sites: { main: siteOf(fake) } }, env);
 	return {

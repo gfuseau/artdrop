@@ -59,10 +59,6 @@ const SITE_FIXTURE_FILES: Record<string, string> = {
 	_headers: '/*\n  X-Robots-Tag: noindex\n',
 };
 
-export function siteFiles(): string[] {
-	return Object.keys(SITE_FIXTURE_FILES);
-}
-
 // --- In-memory git objects (real git object ids) ------------------------------
 
 type Mode = '100644' | '100755' | '040000' | '160000' | '120000';
@@ -111,7 +107,7 @@ export interface DeployMode {
 	onView(fake: FakeRepo, run: Run): void;
 }
 
-export const deployModes = {
+const deployModes = {
 	// The run starts queued, is in progress on the first look, and has succeeded
 	// from the second (so a Publisher that reads it once before waiting can't pass).
 	success: {

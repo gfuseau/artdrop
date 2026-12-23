@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test, type TestContext } from 'node:test';
@@ -42,7 +42,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 // name's file as a shell would.
 async function installedWorld(t: TestContext): Promise<World> {
 	const w = await world(t);
-	const env = { ...w.env, PATH: nodeOnly };
+	// The compile cache is by path, and this one is gone after the run: it goes too.
+	const env = { ...w.env, PATH: nodeOnly, NODE_COMPILE_CACHE: join(scratch, 'compile-cache') };
 	return { ...w, env, run: (args, opts = {}) => runProcess(artdrop, args, opts.cwd ?? w.cwd, { ...env, ...opts.env }, opts.stdin) };
 }
 
@@ -90,24 +91,36 @@ test('package: skill install copies the skill the package holds', async (t) => {
 });
 
 // The kit's own workflow steps up to the deploy, with --dry-run: what Cloudflare's
-// CLI makes of the kit, for both kinds of address. It needs no account.
-for (const { address, worker } of [
-	{ address: 'pages.your-name.workers.dev', worker: { name: 'pages', workersDev: true, domains: undefined } },
-	{ address: 'pages.example.com', worker: { name: 'pages-example-com', workersDev: false, domains: ['pages.example.com'] } },
-]) {
-	test(`package: what new-site writes for ${address} is a Site Cloudflare's CLI can deploy there`, async (t) => {
-		const w = await installedWorld(t);
-		const r = await w.run(['new-site', 'pages', address]);
+// CLI makes of the kit, for both kinds of address. It needs no account. That CLI
+// runs in the Site's workflow, never on the Node that runs artdrop, and installing
+// it is most of this file's time: the oldest Node only writes the Sites.
+const onOldestNode = process.versions.node.startsWith('22.');
+
+test("package: what new-site writes, for a workers.dev address or a domain, is a Site Cloudflare's CLI can deploy there", async (t) => {
+	const w = await installedWorld(t);
+	const sites = [
+		{ address: 'pages.your-name.workers.dev', worker: { name: 'pages', workersDev: true, domains: undefined } },
+		{ address: 'pages.example.com', worker: { name: 'pages-example-com', workersDev: false, domains: ['pages.example.com'] } },
+	];
+	let cf: string | undefined; // the first Site's installed CLI, which the next one takes
+	for (const { address, worker } of sites) {
+		const r = await w.run(['new-site', address, address]);
 		assert.equal(r.code, 0, r.stderr);
+		const written = readdirSync(r.lastLine, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(r.lastLine, f)).isFile());
+		assert.deepEqual(written.sort(), KIT_FILES.toSorted());
+		if (onOldestNode) continue;
 		const npm = (...args: string[]) => execFileSync('npm', args, { cwd: r.lastLine, env: { PATH: process.env.PATH, HOME: w.home, CI: 'true' }, encoding: 'utf8' });
-		npm('ci', '--ignore-scripts', '--no-audit', '--no-fund');
+		const modules = join(r.lastLine, 'node_modules');
+		if (cf) renameSync(cf, modules);
+		else npm('ci', '--ignore-scripts', '--no-audit', '--no-fund');
+		cf = modules;
 		npm('exec', '--no', '--', 'cf', 'deploy', 'site', '--dry-run');
 		const out = join(r.lastLine, '.cloudflare', 'output', 'v1', 'workers', 'default');
 		const { name, workersDev, domains } = JSON.parse(readFileSync(join(out, 'worker.config.json'), 'utf8'));
 		assert.deepEqual({ name, workersDev, domains }, worker);
 		assert.deepEqual(readdirSync(join(out, 'assets')).sort(), ['404.html', '_headers', 'index.html', 'robots.txt']);
-	});
-}
+	}
+});
 
 // ctrlCAt: runs the installed binary in a pseudo-terminal (that of `script`) and
 // presses Ctrl-C once `question` is on screen.

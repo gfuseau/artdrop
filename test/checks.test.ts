@@ -104,7 +104,9 @@ test('title: read as a browser does (CRLF, extra spaces, entities), as list show
 	const page = join(w.dir, 'page.html');
 	for (const [name, html] of [['spaces', '<HTML><TITLE lang="en">\r\n  My   page\n</TITLE>'], ['entity', '<title>A &amp; B</title>']] as const) {
 		writeFileSync(page, html);
-		assert.equal((await w.run(['publish', page, name])).code, 0);
+		const published = await w.run(['publish', page, name]);
+		assert.equal(published.code, 0);
+		assert.doesNotMatch(published.stderr, /<title>/);
 	}
 	const r = await w.run(['list']);
 	assert.equal(r.code, 0, r.stderr);

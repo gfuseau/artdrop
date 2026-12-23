@@ -22,7 +22,7 @@ All work in this repo goes through a PR, squash-merged. Review judgement calls: 
 | The Starter kit's `cf`, after changing its version in `site-kit/package.json` | `cd site-kit && npm install --package-lock-only`, then the package check above |
 
 - **Hand runs go through the sandbox.** `node src/cli.ts` and an installed `artdrop` use this machine's own Sites and tokens: a `publish` there is live.
-- **Don't split `pnpm test`** to make it faster: it already runs its files in parallel.
+- **Don't split `pnpm test`** to make it faster on one machine: it already runs its files in parallel. CI splits it over two.
 
 ## Agent skills
 

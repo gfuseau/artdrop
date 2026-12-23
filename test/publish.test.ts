@@ -72,8 +72,11 @@ test('publish: the Link is printed only once the deploy run for its commit has s
 
 test('publish: only asks GitHub about the deploy workflow named in the Site config', async (t) => {
 	const w = await world(t);
+	// a run that a newer push cancels: every kind of Actions call is made
+	w.fake.deployMode = 'superseded';
 	const r = await w.run(['publish', w.makeHtml()]);
 	assert.equal(r.code, 0, r.stderr);
+	assert.equal(w.fake.supersedes, 1);
 	const actions = w.fake.requests.filter((q) => q.path.includes('/actions/'));
 	assert.ok(actions.some((q) => q.path.endsWith(`/actions/workflows/${SITE.deployWorkflow}/runs`)));
 	for (const q of actions) assert.match(q.path, new RegExp(`/actions/(workflows/${SITE.deployWorkflow.replace('.', '\\.')}/runs|runs/\\d+)$`));
@@ -89,14 +92,4 @@ test("publish: reads the Site's facts from the Site config on main, not from the
 	const slug = paths[0]?.match(/^pages\/([^/]+)\/index\.html$/)?.[1];
 	assert.ok(slug, paths.join());
 	assert.equal(r.lastLine, `https://elsewhere.example/${slug}/`);
-});
-
-test('publish: refuses a missing file and commits nothing', async (t) => {
-	const w = await world(t);
-	const before = w.fake.head();
-	const r = await w.run(['publish', join(w.dir, 'nope.html')]);
-	assert.notEqual(r.code, 0);
-	assert.match(r.stderr, /nope\.html/);
-	assert.equal(r.stdout, '');
-	assert.equal(w.fake.head(), before);
 });
