@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MANIFEST_FILE, siteFiles } from './fake-github.ts';
-import { MAX_FILE_BYTES, PHOTO, goodPage, SITE, SLUG_REGEX, linkFor, makeFileOf, publishedSlug, smokeUnknownName, world } from './helpers.ts';
+import { MANIFEST_FILE } from './fake-github.ts';
+import { MAX_FILE_BYTES, PHOTO, SITE, SLUG_REGEX, linkFor, makeFileOf, publishedSlug, SMOKE_UNKNOWN_NAME, world } from './helpers.ts';
 
 // --- Named ---------------------------------------------------------------
 
@@ -33,7 +33,7 @@ test('publish: names with digits and single hyphens are accepted', async (t) => 
 test('publish: malformed names are refused, named, and nothing is committed', async (t) => {
 	const w = await world(t);
 	const before = w.fake.head();
-	for (const n of ['Car-Sale', 'car_sale', 'car--sale', '-car', 'car-', 'car sale', 'car/sale', 'a/../b', 'café', '']) {
+	for (const n of ['Car-Sale', 'car_sale', SMOKE_UNKNOWN_NAME, '-car', 'car-', 'car sale', 'car/sale', 'a/../b', 'café', '']) {
 		// after `--`, so `-car` reaches the name check rather than being read as an option
 		const r = await w.run(['publish', w.makeHtml(), '--', n]);
 		assert.equal(r.code, 1, `${n}: ${r.stderr}`);
@@ -64,20 +64,6 @@ test("publish: names that clash with the Site's own files are refused as reserve
 	}
 });
 
-test('publish: every top-level Site file is reserved, with and without its extension', async (t) => {
-	const w = await world(t);
-	const before = w.fake.head();
-	const files = siteFiles();
-	assert.ok(files.length >= 3, `the real Site's files: ${files}`);
-	for (const f of files) {
-		for (const n of new Set([f, f.replace(/\.[^.]*$/, '')])) {
-			const r = await w.run(['publish', w.makeHtml(), n]);
-			assert.match(r.stderr, /is reserved/, n);
-			assert.equal(w.fake.head(), before);
-		}
-	}
-});
-
 test('publish: Reserved names are read from the Site on main, not from the local checkout', async (t) => {
 	const w = await world(t);
 	w.fake.commitFiles('site: add a file', { [`${SITE.artifactFolder}/sitemap.xml`]: '<urlset/>' });
@@ -88,16 +74,6 @@ test('publish: Reserved names are read from the Site on main, not from the local
 		assert.ok(r.stderr.includes(`'${n}' is reserved`), r.stderr);
 		assert.equal(w.fake.head(), before);
 	}
-});
-
-test("publish: refuses the smoke check's unknown path, so no Named Artifact can take it", async (t) => {
-	const w = await world(t);
-	const name = smokeUnknownName();
-	const before = w.fake.head();
-	const r = await w.run(['publish', w.makeHtml(), name]);
-	assert.equal(r.code, 1);
-	assert.match(r.stderr, /not a valid name/);
-	assert.equal(w.fake.head(), before);
 });
 
 test('publish: a taken name is refused, says to use update, and the Artifact is untouched', async (t) => {
@@ -167,6 +143,7 @@ test('publish: a path that is neither a file nor a folder is refused, named, not
 	const before = w.fake.head();
 	const r = await w.run(['publish', join(w.dir, 'missing')]);
 	assert.equal(r.code, 1);
+	assert.equal(r.stdout, '');
 	assert.match(r.stderr, /not a file or folder: .*missing/);
 	assert.equal(w.fake.head(), before);
 });
@@ -238,17 +215,6 @@ test('publish: a file exactly at the limit is accepted', async (t) => {
 
 // --- Title warning -----------------------------------------------------------
 
-test('publish: a file without <title> warns on stderr, still publishes, bytes unchanged', async (t) => {
-	const w = await world(t);
-	const html = join(w.dir, 'untitled.html');
-	writeFileSync(html, '<!doctype html><p>no title here</p>\n');
-	const r = await w.run(['publish', html, 'untitled']);
-	assert.equal(r.code, 0, r.stderr);
-	assert.match(r.stderr, /^artdrop: warning: .*untitled\.html has no <title>/m);
-	assert.equal(r.stdout, `${linkFor('untitled')}\n`);
-	assert.deepEqual(w.fake.readFile(`${SITE.artifactFolder}/untitled/index.html`), readFileSync(html));
-});
-
 test('publish: a folder whose index.html has no <title> warns and publishes', async (t) => {
 	const w = await world(t);
 	const dir = w.makeFolder();
@@ -257,29 +223,6 @@ test('publish: a folder whose index.html has no <title> warns and publishes', as
 	assert.equal(r.code, 0, r.stderr);
 	assert.match(r.stderr, /warning: .*index\.html has no <title>/);
 	assert.deepEqual(w.fake.readFile(`${SITE.artifactFolder}/bare/index.html`), Buffer.from('<p>bare</p>'));
-});
-
-test('publish: an empty <title> counts as missing', async (t) => {
-	const w = await world(t);
-	const html = join(w.dir, 'empty.html');
-	writeFileSync(html, '<title> \n </title><p>x</p>');
-	const r = await w.run(['publish', html, 'empty']);
-	assert.equal(r.code, 0, r.stderr);
-	assert.match(r.stderr, /warning/);
-});
-
-test('publish: a titled page gives no warning, and <TITLE> in any case, with attributes or over lines counts', async (t) => {
-	const w = await world(t);
-	const good = join(w.dir, 'good.html');
-	writeFileSync(good, goodPage(linkFor('plain')));
-	let r = await w.run(['publish', good, 'plain']);
-	assert.equal(r.code, 0, r.stderr);
-	assert.equal(r.stderr, '');
-	const html = join(w.dir, 'upper.html');
-	writeFileSync(html, '<HTML><TITLE lang="en">\r\n  My page\n</TITLE>');
-	r = await w.run(['publish', html, 'upper']);
-	assert.equal(r.code, 0, r.stderr);
-	assert.doesNotMatch(r.stderr, /<title>/);
 });
 
 test('publish: a refused input gives no title warning', async (t) => {

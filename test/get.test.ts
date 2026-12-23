@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ENV } from '../src/config.ts';
-import { CLI, SITE, PHOTO, smokeUnknownName, world, type World } from './helpers.ts';
+import { CLI, SITE, PHOTO, SMOKE_UNKNOWN_NAME, world, type World } from './helpers.ts';
 
 const DEEP = Buffer.from('deep\r\n\x00\xff');
 
@@ -108,7 +108,7 @@ test('get: names that are not Artifacts are refused: Site files, _ and . names, 
 	const w = await world(t);
 	seedNested(w);
 	const out = join(w.dir, 'out');
-	for (const name of ['index', '404', 'robots', '_headers', '.hidden', 'Bad_Name', smokeUnknownName()]) {
+	for (const name of ['index', '404', 'robots', '_headers', '.hidden', 'Bad_Name', SMOKE_UNKNOWN_NAME]) {
 		const r = await w.run(['get', name, out]);
 		assert.equal(r.code, 1, name);
 		assert.match(r.stderr, /^artdrop: /, name);

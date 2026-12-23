@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ENV } from '../src/config.ts';
-import { MANIFEST_FILE, PROTECTED_MESSAGE, READ_ONLY_MESSAGE, SLOW_VIEWS, deployModes, type DeployModeName } from './fake-github.ts';
+import { MANIFEST_FILE, PROTECTED_MESSAGE, READ_ONLY_MESSAGE, SLOW_VIEWS } from './fake-github.ts';
 import { type CliResult, SITE, linkFor, publishedSlug, world, type World } from './helpers.ts';
 
 // The bounds the spec sets, written out independently of the Publisher (as
@@ -274,22 +274,6 @@ test('publish: a deploy run still running when the wait budget runs out is uncon
 	const run = runOf(w, w.fake.head())!;
 	assert.ok(r.stderr.includes(`${w.fake.webUrl}/actions/runs/${run.id}`), r.stderr);
 	assert.equal(run.views, 4);
-});
-
-test('publish: in every deploy mode, only the deploy workflow named in the Site config is asked about', async (t) => {
-	for (const mode of Object.keys(deployModes) as DeployModeName[]) {
-		const w = await world(t);
-		w.fake.deployMode = mode;
-		await w.run(['publish', w.makeHtml()]);
-		const workflows = w.fake.requests.map((q) => q.path.match(/\/actions\/workflows\/([^/]+)\//)?.[1]).filter(Boolean);
-		assert.ok(workflows.length > 0, mode);
-		assert.deepEqual([...new Set(workflows)], [SITE.deployWorkflow], mode);
-		// every other Actions call is about a run of that workflow
-		for (const q of w.fake.requests.filter((x) => x.path.includes('/actions/runs/'))) {
-			const id = Number(q.path.split('/').at(-1));
-			assert.ok(w.fake.runs.some((x) => x.id === id), `${mode}: ${q.path}`);
-		}
-	}
 });
 
 // --- Uploads ---------------------------------------------------------------

@@ -18,9 +18,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # The tests run from the source, with no build. Each starts the CLI as its own
+  # process, so what they need is processor time: one runner per part.
+  test:
+    name: test (${{ matrix.part }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,25 +37,82 @@ jobs:
         with:
           version: 2026.11.6
           install_args: node pnpm
-          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          cache_save: ${{ github.ref == 'refs/heads/main' && matrix.part == 1 }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
 
       - name: Type check
+        if: matrix.part == 1
         run: pnpm run typecheck
 
       - name: Module boundaries
+        if: matrix.part == 1
         run: pnpm run lint
 
       - name: Test
-        run: pnpm test
+        run: node --test --test-shard=${{ matrix.part }}/3 "test/**/*.test.ts"
+
+  # The package as users get it. On a pull request that changes nothing it is made
+  # of or checked with, only the first two steps run. On main it is always checked.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # a pull request's merge commit, and its parents
+
+      # What is listed here can't change the result. Anything else, a new file
+      # included, is taken to.
+      - name: Can this change the package?
+        id: package
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          changed=true
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            echo "$files"
+            others=$(grep -vE '^(test/[^/]+\.test\.ts|evals/.+|docs/(adr|agents)/.+|(AGENTS|CLAUDE|CODING_STANDARDS|CONTRIBUTING|GLOSSARY|SECURITY|VISION)\.md)$' <<< "$files" || true)
+            [ -n "$others" ] || changed=false
+          fi
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        if: steps.package.outputs.changed == 'true'
+        with:
+          version: 2026.11.6
+          install_args: node pnpm
+          cache_save: false
+
+      - name: Install
+        if: steps.package.outputs.changed == 'true'
+        run: pnpm install --frozen-lockfile
 
       - name: Build the package
+        if: steps.package.outputs.changed == 'true'
         run: pnpm run build
 
       - name: Packed and installed, on the pinned Node
+        if: steps.package.outputs.changed == 'true'
         run: pnpm run smoke
 
       - name: Packed and installed, on Node 22
+        if: steps.package.outputs.changed == 'true'
         run: mise exec node@22 -- pnpm run smoke
+
+  # The one check main requires: it passes only if every job above did.
+  check:
+    needs: [test, package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = 'success success' ]
