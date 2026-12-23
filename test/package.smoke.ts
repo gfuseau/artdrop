@@ -42,7 +42,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 // name's file as a shell would.
 async function installedWorld(t: TestContext): Promise<World> {
 	const w = await world(t);
-	const env = { ...w.env, PATH: nodeOnly };
+	// The compile cache is by path, and this one is gone after the run: it goes too.
+	const env = { ...w.env, PATH: nodeOnly, NODE_COMPILE_CACHE: join(scratch, 'compile-cache') };
 	return { ...w, env, run: (args, opts = {}) => runProcess(artdrop, args, opts.cwd ?? w.cwd, { ...env, ...opts.env }, opts.stdin) };
 }
 
@@ -92,10 +93,10 @@ test('package: skill install copies the skill the package holds', async (t) => {
 // The kit's own workflow steps up to the deploy, with --dry-run: what Cloudflare's
 // CLI makes of the kit, for both kinds of address. It needs no account. That CLI
 // runs in the Site's workflow, never on the Node that runs artdrop, and installing
-// it is most of this file's time: once, not again on the oldest Node, is enough.
-const onOldestNode = { skip: process.versions.node.startsWith('22.') && 'checked on the pinned Node' };
+// it is most of this file's time: the oldest Node only writes the Sites.
+const onOldestNode = process.versions.node.startsWith('22.');
 
-test("package: what new-site writes, for a workers.dev address or a domain, is a Site Cloudflare's CLI can deploy there", onOldestNode, async (t) => {
+test("package: what new-site writes, for a workers.dev address or a domain, is a Site Cloudflare's CLI can deploy there", async (t) => {
 	const w = await installedWorld(t);
 	const sites = [
 		{ address: 'pages.your-name.workers.dev', worker: { name: 'pages', workersDev: true, domains: undefined } },
@@ -105,6 +106,9 @@ test("package: what new-site writes, for a workers.dev address or a domain, is a
 	for (const { address, worker } of sites) {
 		const r = await w.run(['new-site', address, address]);
 		assert.equal(r.code, 0, r.stderr);
+		const written = readdirSync(r.lastLine, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(r.lastLine, f)).isFile());
+		assert.deepEqual(written.sort(), KIT_FILES.toSorted());
+		if (onOldestNode) continue;
 		const npm = (...args: string[]) => execFileSync('npm', args, { cwd: r.lastLine, env: { PATH: process.env.PATH, HOME: w.home, CI: 'true' }, encoding: 'utf8' });
 		const modules = join(r.lastLine, 'node_modules');
 		if (cf) renameSync(cf, modules);

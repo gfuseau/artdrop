@@ -26,14 +26,17 @@ function assertNothingPublished(w: World, head: string): void {
 	assert.deepEqual(w.fake.artifactFolders(), []);
 }
 
-// The safe-retry advice every unconfirmed change ends with.
-function assertUnconfirmed(r: CliResult, verb: string, link: string): void {
+// The safe-retry advice every unconfirmed change ends with, having asked only
+// about the Site's own deploy workflow.
+function assertUnconfirmed(w: World, r: CliResult, verb: string, link: string): void {
 	assert.notEqual(r.code, 0);
 	assert.equal(r.stdout, '', 'nothing on stdout: the Link is printed there only once live');
 	assert.ok(r.stderr.includes(`not confirmed live: ${link}`), r.stderr);
 	assert.ok(r.stderr.includes(`Don't run ${verb} again`), r.stderr);
 	assert.ok(r.stderr.includes(`re-run the newest ${SITE.deployWorkflow} run on main`), r.stderr);
 	assert.ok(r.stderr.includes('never an older one'), r.stderr);
+	const workflows = w.fake.requests.map((q) => q.path.match(/\/actions\/workflows\/([^/]+)\//)?.[1]).filter(Boolean);
+	assert.ok(workflows.every((name) => name === SITE.deployWorkflow), `asked about ${workflows}`);
 }
 
 // --- The atomic change protocol ---------------------------------------------
@@ -159,7 +162,7 @@ for (const answer of ['drop', '502'] as const) {
 		const w = await world(t);
 		w.fake.changeMode = { kind: 'landsButErrors', answer };
 		const r = await w.run(['publish', w.makeHtml(), 'car-sale']);
-		assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+		assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 		assert.equal(w.fake.commit(w.fake.head()).message, 'publish: car-sale');
 		assert.equal(refUpdates(w).length, 1, 'not retried');
 	});
@@ -169,7 +172,7 @@ test('publish: a ref update that lands, answers an error, and is pushed on top o
 	const w = await world(t);
 	w.fake.changeMode = { kind: 'landsButErrors', answer: '502', pushOnTop: true };
 	const r = await w.run(['publish', w.makeHtml(), 'car-sale']);
-	assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+	assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 	assert.equal(w.fake.commit(w.fake.head()).message, 'another machine');
 	assert.ok(w.fake.readFile(`${SITE.artifactFolder}/car-sale/index.html`));
 	assert.equal(refUpdates(w).length, 1, 'not retried');
@@ -206,7 +209,7 @@ test('publish: a failed deploy names the run, the unconfirmed Link and the safe 
 	const r = await w.run(['publish', w.makeHtml()]);
 	const slug = publishedSlug(w.fake);
 	assert.ok(slug, 'the commit is on main');
-	assertUnconfirmed(r, 'publish', linkFor(slug));
+	assertUnconfirmed(w, r, 'publish', linkFor(slug));
 	assert.ok(r.stderr.includes(`${w.fake.webUrl}/actions/runs/${runOf(w, w.fake.head())!.id}`), r.stderr);
 	assert.match(r.stderr, /failure/);
 });
@@ -228,7 +231,7 @@ test(`publish: a run cancelled again and again is followed at most ${SUPERSEDE_F
 	const w = await world(t);
 	w.fake.deployMode = 'supersededForever';
 	const r = await w.run(['publish', w.makeHtml(), 'car-sale']);
-	assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+	assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 	assert.match(r.stderr, /cancelled/);
 	// the first run and SUPERSEDE_FOLLOWS newer ones were waited on, no more
 	assert.equal(w.fake.runs.filter((x) => x.views > 0).length, SUPERSEDE_FOLLOWS + 1);
@@ -238,7 +241,7 @@ test('publish: a cancelled run with no newer run containing the commit is unconf
 	const w = await world(t);
 	w.fake.deployMode = 'cancelled';
 	const r = await w.run(['publish', w.makeHtml(), 'car-sale']);
-	assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+	assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 	assert.ok(r.stderr.includes(`${w.fake.webUrl}/actions/runs/${w.fake.runs.at(-1)!.id}`), r.stderr);
 });
 
@@ -248,7 +251,7 @@ test('publish: a cancelled run is not followed to a newer run of an older commit
 	const w = await world(t);
 	w.fake.deployMode = 'cancelledByOldRerun';
 	const r = await w.run(['publish', w.makeHtml(), 'car-sale']);
-	assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+	assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 	const rerun = w.fake.runs.at(-1)!;
 	assert.notEqual(rerun.head_sha, w.fake.head());
 	assert.equal(rerun.views, 0, 'the older commit\'s run was not waited on');
@@ -258,7 +261,7 @@ test('publish: no deploy run for the commit fails with no Link on stdout, naming
 	const w = await world(t);
 	w.fake.deployMode = 'norun';
 	const r = await w.run(['publish', w.makeHtml(), 'car-sale']);
-	assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+	assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 	assert.match(r.stderr, /no deploy run appeared/);
 	// the Actions URL comes from GitHub's answer, not the Publisher
 	assert.ok(r.stderr.includes(`${w.fake.webUrl}/actions`), r.stderr);
@@ -269,7 +272,7 @@ test('publish: a deploy run still running when the wait budget runs out is uncon
 	const w = await world(t);
 	w.fake.deployMode = 'stuck';
 	const r = await w.run(['publish', w.makeHtml(), 'car-sale'], { env: { [ENV.runWaitPolls]: '4' } });
-	assertUnconfirmed(r, 'publish', linkFor('car-sale'));
+	assertUnconfirmed(w, r, 'publish', linkFor('car-sale'));
 	assert.match(r.stderr, /gave up waiting for the deploy run/);
 	const run = runOf(w, w.fake.head())!;
 	assert.ok(r.stderr.includes(`${w.fake.webUrl}/actions/runs/${run.id}`), r.stderr);
