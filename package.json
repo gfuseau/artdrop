@@ -34,7 +34,7 @@
 		"prepublishOnly": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm test"
 	},
 	"devDependencies": {
-		"@types/node": "26.6.11",
+		"@types/node": "26.6.12",
 		"tsdown": "0.23.11",
 		"typescript": "7.0.2"
 	},
