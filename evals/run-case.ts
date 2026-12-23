@@ -17,6 +17,7 @@ export interface RunOptions {
 	effort?: string;
 	transcript: string; // the file that gets all the harness prints
 	timeoutMs?: number;
+	graceMs?: number; // how long an agent told to end has before it is killed
 	stop?: AbortSignal; // ends the agent early
 }
 
@@ -103,7 +104,7 @@ async function runAgent(harness: Harness, ask: Ask, cwd: string, env: Record<str
 			let insist: NodeJS.Timeout | undefined;
 			const end = () => {
 				kill('SIGTERM');
-				insist = setTimeout(kill, 3000, 'SIGKILL');
+				insist = setTimeout(kill, opts.graceMs ?? 3000, 'SIGKILL');
 			};
 			if (stop.aborted) end();
 			else stop.addEventListener('abort', end, { once: true });

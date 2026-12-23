@@ -185,24 +185,29 @@ test('status: the agent skill in ~/.agents/skills/artdrop is up to date once ins
 	assert.equal(missing.stderr, '');
 	assert.equal(missing.lastLine, `agent skill: not in ${folder} ('artdrop skill install' puts it there)`);
 
+	const install = async () => assert.equal((await w.run(['skill', 'install'])).code, 0);
+	await install();
+	writeFileSync(join(folder, 'notes.md'), 'mine\n');
+	const upToDate = async () => {
+		const current = await w.run(['status']);
+		assert.equal(current.code, 0);
+		assert.equal(current.stderr, '');
+		assert.equal(current.lastLine, `agent skill: up to date, in ${folder}`);
+	};
+	await upToDate();
 	for (const spoil of [
 		() => writeFileSync(join(folder, 'SKILL.md'), '---\nname: artdrop\n---\nolder\n'),
 		() => writeFileSync(join(folder, 'authoring.md'), 'older\n'),
 		() => rmSync(join(folder, 'media.md')),
 	]) {
-		assert.equal((await w.run(['skill', 'install'])).code, 0);
-		writeFileSync(join(folder, 'notes.md'), 'mine\n');
-		const current = await w.run(['status']);
-		assert.equal(current.code, 0);
-		assert.equal(current.stderr, '');
-		assert.equal(current.lastLine, `agent skill: up to date, in ${folder}`);
-
 		spoil();
 		const outdated = await w.run(['status']);
 		assert.equal(outdated.code, 0);
 		assert.equal(outdated.lastLine, `agent skill: out of date, in ${folder}`);
 		assert.equal(outdated.stderr, `artdrop: the agent skill in ${folder} is not the one this artdrop comes with: 'artdrop skill install' replaces it\n`);
+		await install();
 	}
+	await upToDate();
 });
 
 test('status: another skill in the folder is not artdrop\'s, and one that can\'t be read is said so; neither fails the Site', async (t) => {

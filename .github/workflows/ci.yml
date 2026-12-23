@@ -21,13 +21,13 @@ jobs:
   # The tests run from the source, with no build. Each starts the CLI as its own
   # process, so what they need is processor time: one runner per part.
   test:
-    name: test (${{ matrix.part }}/3)
+    name: test (${{ matrix.part }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,7 +51,7 @@ jobs:
         run: pnpm run lint
 
       - name: Test
-        run: node --test --test-shard=${{ matrix.part }}/3 "test/**/*.test.ts"
+        run: node --test --test-shard=${{ matrix.part }}/2 "test/**/*.test.ts"
 
   # The package as users get it. On a pull request that changes nothing it is made
   # of or checked with, only the first two steps run. On main it is always checked.

@@ -22,10 +22,10 @@ const scripted = (script: string): Harness => ({
 	read: (stdout) => ({ reply: stdout }),
 });
 
-async function verdict(t: TestContext, name: string, harness: Harness, timeoutMs?: number) {
+async function verdict(t: TestContext, name: string, harness: Harness, limits: { timeoutMs?: number; graceMs?: number } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), 'artdrop-test-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	return runCase(cases[name]!, harness, { skill: SKILL, transcript: join(dir, 'transcript'), timeoutMs });
+	return runCase(cases[name]!, harness, { skill: SKILL, transcript: join(dir, 'transcript'), ...limits });
 }
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -105,7 +105,7 @@ test('eval: an agent that crashes, never ends or is not installed is an error, n
 	const missing: Harness = { ...scripted(''), command: () => ['no-such-harness'] };
 	const [crash, hang, absent] = await Promise.all([
 		verdict(t, 'checklist', scripted('echo not signed in >&2; exit 3')),
-		verdict(t, 'checklist', scripted('exec sleep 60'), 300),
+		verdict(t, 'checklist', scripted('exec sleep 60'), { timeoutMs: 300 }),
 		verdict(t, 'checklist', missing),
 	]);
 	assert.deepEqual([crash.result, hang.result, absent.result], ['error', 'error', 'error']);
@@ -124,7 +124,7 @@ test('eval: what the agent left running ends with it, also when it runs out of t
 	};
 	const [done, late] = await Promise.all([
 		verdict(t, 'checklist', scripted('sleep 60 & echo $!')),
-		verdict(t, 'checklist', { ...scripted('trap "" TERM; sleep 60 & echo $!; wait; wait') }, 2000),
+		verdict(t, 'checklist', { ...scripted('trap "" TERM; sleep 60 & echo $!; wait; wait') }, { timeoutMs: 1000, graceMs: 200 }),
 	]);
 	assert.equal(late.result, 'error');
 	for (const { reply } of [done, late]) {

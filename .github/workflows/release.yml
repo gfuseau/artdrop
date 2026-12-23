@@ -41,7 +41,7 @@ jobs:
         run: pnpm run typecheck && pnpm run lint && pnpm test
 
       - name: Build and check the package
-        run: pnpm run build && pnpm run smoke
+        run: pnpm run build && pnpm run smoke && mise exec node@22 -- pnpm run smoke
 
       - name: Stage it on npm
         run: |

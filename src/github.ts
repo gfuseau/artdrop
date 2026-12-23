@@ -8,8 +8,6 @@ import { type Manifest, MANIFEST_PATH, parseManifest } from './core/manifest.ts'
 import type { DeployRun, FolderChange, FolderEntry, Head, InputFile, RemoteFile, Repo } from './core/repo.ts';
 import { parseSiteConfig, SITE_CONFIG_PATH, type SiteConfig } from './core/site.ts';
 
-export const GITHUB_API_URL = 'https://api.github.com';
-
 // Following a cancelled deploy run looks at this many of the branch's newest runs.
 const RUNS_LISTED = 20;
 

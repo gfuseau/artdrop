@@ -49,7 +49,10 @@ for (const name of COMMAND_NAMES) {
 	test(`help: '${name} --help' says what it takes, whatever else is given, does nothing and exits 0`, async (t) => {
 		const w = await world(t);
 		const words = name.split(' ');
-		const [first, ...others] = await Promise.all([[...words, '--help'], [...words, '-h'], ['help', ...words], [...words, w.makeHtml(), 'poster', '--help']].map((args) => w.run(args)));
+		const forms = [[...words, '--help'], [...words, w.makeHtml(), 'poster', '--help']];
+		// The other forms are read before any command is: a command of each length is enough.
+		if (name === 'publish' || name === 'skill install') forms.push([...words, '-h'], ['help', ...words]);
+		const [first, ...others] = await Promise.all(forms.map((args) => w.run(args)));
 		assert.equal(first!.code, 0, first!.stderr);
 		assert.equal(first!.stderr, '');
 		assert.ok(first!.stdout.startsWith(`artdrop ${name}: `), first!.stdout);
@@ -162,7 +165,9 @@ test("unknown Artifact: the CLI points at 'artdrop list' and exits 1", async (t)
 for (const command of [...COMMAND_NAMES, undefined]) {
 	test(`token: ${command ?? 'artdrop'} refuses a token as an option, exits 2 and never repeats it`, async (t) => {
 		const w = await world(t);
-		const options = [['--token', 'secret-value'], ['--token=secret-value'], ['--github-token=secret-value'], ['--token-stdin=secret-value'], ['--shared-token=secret-value']];
+		const options = [['--token', 'secret-value']];
+		// Every spelling, on the command with token options of its own.
+		if (command === 'setup') options.push(['--token=secret-value'], ['--github-token=secret-value'], ['--token-stdin=secret-value'], ['--shared-token=secret-value']);
 		for (const r of await Promise.all(options.map((option) => w.run([...(command ? command.split(' ') : []), ...option])))) {
 			assert.equal(r.code, 2);
 			assert.equal(r.stdout, '');

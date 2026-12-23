@@ -1,11 +1,14 @@
 // The questions `artdrop setup` asks in a terminal: only for the answers its
 // options didn't give. What to do with the answers is setup.ts's.
 
-import { confirm, intro, isCancel, log, password, select, text } from '@clack/prompts';
 import { BRANCH_RULE, configuredSite, credentials, defaultBranch, findToken, isSiteName, isToken, parseRepo, REPO_RULE, SITE_NAME_RULE, type Sites } from './config.ts';
 import { Failure } from './core/failures.ts';
 import { TOKEN_PERMISSIONS } from './core/status.ts';
 import type { Answers } from './setup.ts';
+
+// Not a static import: the package is one file, where that would load the
+// prompts at the start of every command.
+const { confirm, intro, isCancel, log, password, select, text } = await import('@clack/prompts');
 
 class Cancelled extends Error {}
 

@@ -14,7 +14,6 @@ import { Failure } from './core/failures.ts';
 import { isObject } from './core/json.ts';
 import { isNamedFormat, NAMED_FORMAT_RULE } from './core/names.ts';
 import { type CredentialStore, credentialStore, type FoundToken } from './credentials.ts';
-import { GITHUB_API_URL } from './github.ts';
 import { replaceFile } from './replace-file.ts';
 
 // Environment variables the Publisher reads. Only `token` and `site` are for
@@ -32,6 +31,9 @@ export const ENV = {
 	// Stands in for the OS keyring: `unavailable`, or `file:<path>`.
 	testKeyring: 'ARTDROP_TEST_KEYRING',
 } as const;
+
+// Where GitHub's API is, unless `apiUrl` says otherwise.
+const GITHUB_API_URL = 'https://api.github.com';
 
 type Env = Record<string, string | undefined>;
 
