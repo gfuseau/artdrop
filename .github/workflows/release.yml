@@ -28,7 +28,7 @@ jobs:
       - name: The tag is the package's version
         run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
 
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.11.6
           install_args: node pnpm
